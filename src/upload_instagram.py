@@ -97,10 +97,43 @@ def _cleanup_temp_gcs(gs_uri: str | None) -> None:
         pass
 
 
+def _pick_thumb_offset_ms(episode_dir: Path, thumb_offset_ms: int | None = None) -> int:
+    """Choose a vibrant cover frame timestamp (ms) in Beat 1 after initial overlays pop in."""
+    if thumb_offset_ms is not None and thumb_offset_ms >= 0:
+        return int(thumb_offset_ms)
+    env_val = os.environ.get("IG_THUMB_OFFSET_MS", "").strip()
+    if env_val:
+        return max(0, int(env_val))
+
+    timing_path = episode_dir / "timing.json"
+    story_path = episode_dir / "story.json"
+    try:
+        timing_data = load_json(timing_path)
+        aligned = timing_data[0] if isinstance(timing_data, list) and timing_data else []
+        story = load_json(story_path, default={})
+        beats = story.get("beats", [])
+        chosen_idx = 0
+        for idx, b in enumerate(beats[: len(aligned)]):
+            if b.get("bg") != "plain":
+                chosen_idx = idx
+                break
+        if aligned:
+            seg = aligned[chosen_idx]
+            t0 = float(seg.get("t0", 0.0))
+            t1 = float(seg.get("t1", max(t0 + 2.5, 4.0)))
+            dur = max(0.5, t1 - t0)
+            target_s = t0 + min(max(1.4, dur * 0.60), max(0.5, dur - 0.45))
+            return max(500, int(round(target_s * 1000)))
+    except Exception:
+        pass
+    return 2000
+
+
 def upload_instagram_reel(
     episode_dir: Path,
     force: bool = False,
     video_url: str = "",
+    thumb_offset_ms: int | None = None,
 ) -> dict[str, Any]:
     """Upload episode_dir/reel.mp4 as an Instagram Reel and publish it."""
     ig_user_id, token = _require_ig_creds()
@@ -119,6 +152,7 @@ def upload_instagram_reel(
     story = load_json(story_path)
     caption = (story.get("caption") or story.get("title") or "").strip()[:2200]
     share_to_feed = os.environ.get("IG_SHARE_TO_FEED", "true").strip().lower() in ("1", "true", "yes")
+    resolved_thumb_ms = _pick_thumb_offset_ms(episode_dir, thumb_offset_ms=thumb_offset_ms)
 
     base = _graph_base(token)
     temp_gs_uri: str | None = None
@@ -141,6 +175,7 @@ def upload_instagram_reel(
                     "media_type": "REELS",
                     "video_url": public_url,
                     "caption": caption,
+                    "thumb_offset": str(resolved_thumb_ms),
                     "share_to_feed": "true" if share_to_feed else "false",
                     "access_token": token,
                 },
@@ -156,6 +191,7 @@ def upload_instagram_reel(
                     "media_type": "REELS",
                     "upload_type": "resumable",
                     "caption": caption,
+                    "thumb_offset": str(resolved_thumb_ms),
                     "share_to_feed": "true" if share_to_feed else "false",
                     "access_token": token,
                 },
@@ -242,6 +278,7 @@ def upload_instagram_reel(
             "container_id": container_id,
             "media_id": media_id,
             "permalink": permalink,
+            "thumb_offset_ms": resolved_thumb_ms,
             "uploaded_at": datetime.now(timezone.utc).isoformat(),
         }
         receipt["instagram"] = ig_result
@@ -257,6 +294,7 @@ def main() -> None:
     parser.add_argument("--check", action="store_true", help="Verify Instagram credentials")
     parser.add_argument("--force", action="store_true", help="Re-upload even if receipt exists")
     parser.add_argument("--video-url", default="", help="Public video URL (optional for Instagram Login tokens)")
+    parser.add_argument("--thumb-offset-ms", type=int, default=None, help="Reel cover frame offset in milliseconds")
     args = parser.parse_args()
 
     try:
@@ -265,7 +303,12 @@ def main() -> None:
             return
         if not args.episode_dir:
             parser.error("episode_dir is required unless --check is set.")
-        res = upload_instagram_reel(args.episode_dir, force=args.force, video_url=args.video_url)
+        res = upload_instagram_reel(
+            args.episode_dir,
+            force=args.force,
+            video_url=args.video_url,
+            thumb_offset_ms=args.thumb_offset_ms,
+        )
         print(res)
     except Exception as e:
         print(f"[Instagram Error] {sanitize_err(e)}")

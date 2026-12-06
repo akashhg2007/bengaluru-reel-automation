@@ -384,16 +384,15 @@ def _render_frame(beats: list[dict[str, Any]], total_dur: float, t: float) -> ca
             _draw_overlay(c, lt, dur, ov, b["chars_by_id"])
         c.restore()
 
-    # Shot transitions + global fade in/out
+    # Shot transitions + closing fade-out (keep frame 0 vibrant for instant hook & Reel covers)
     fade = 0.0
     if b is not beats[0]:
-        fade = max(fade, 1.0 - ve.engine.ease(lt / 0.25))
+        fade = max(fade, (1.0 - ve.engine.ease(lt / 0.25)) * 0.85)
     if b is not beats[-1]:
-        fade = max(fade, ve.engine.ease((lt - (dur - 0.20)) / 0.20))
-    fade = max(fade, 1.0 - ve.engine.ease(t / 0.45), ve.engine.ease((t - (total_dur - 0.6)) / 0.6))
+        fade = max(fade, ve.engine.ease((lt - (dur - 0.20)) / 0.20) * 0.85)
+    fade = max(fade, ve.engine.ease((t - (total_dur - 0.6)) / 0.6))
     if fade > 0:
-        alpha = fade * 0.9 if 0.45 < t < total_dur - 0.6 else fade
-        c.set_source_rgba(0, 0, 0, alpha)
+        c.set_source_rgba(0, 0, 0, fade)
         c.paint()
 
     return surf
