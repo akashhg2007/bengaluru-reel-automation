@@ -141,6 +141,33 @@ def align_audio_sentences(audio_path: Path, sentences: list[str]) -> list[dict[s
     ]
 
 
+def build_word_chunks(aligned: list[dict[str, Any]], words_per_chunk: int = 3) -> list[dict[str, Any]]:
+    """Distribute beat speech spans cleanly into 3-word karaoke chunks for Reels subtitles."""
+    chunks: list[dict[str, Any]] = []
+    for seg in aligned:
+        t0 = float(seg["t0"]) + 0.04
+        t1 = max(t0 + 0.25, float(seg["t1"]) - 0.06)
+        raw_words = [w.strip() for w in str(seg.get("text", "")).split() if w.strip()]
+        if not raw_words:
+            continue
+
+        # Weight word duration by spoken length plus a subtle pause boost after punctuation
+        weights = [max(2.0, len(re.sub(r"[^A-Za-z0-9]", "", w)) + (2.5 if w[-1:] in ",.;:?!" else 0.0)) for w in raw_words]
+        total_w = sum(weights)
+        span = t1 - t0
+        cur_t = t0
+        timed_words: list[dict[str, Any]] = []
+        for w, wt in zip(raw_words, weights):
+            w_dur = span * (wt / total_w)
+            timed_words.append({"text": w.upper(), "t0": round(cur_t, 3), "t1": round(cur_t + w_dur, 3)})
+            cur_t += w_dur
+
+        for i in range(0, len(timed_words), words_per_chunk):
+            group = timed_words[i : i + words_per_chunk]
+            chunks.append({"t0": group[0]["t0"], "t1": group[-1]["t1"], "words": group})
+    return chunks
+
+
 def generate_voiceover_and_timing(
     story_or_script_path: Path,
     out_dir: Path,
@@ -210,12 +237,16 @@ def generate_voiceover_and_timing(
     else:
         aligned = align_audio_sentences(mp3_path, sentences)
 
+    word_chunks = build_word_chunks(aligned)
+    word_timing_path = out_dir / "word_timing.json"
     save_json(timing_path, [aligned])
+    save_json(word_timing_path, word_chunks)
     info = probe_media(mp3_path)
     return {
         "provider": used_provider,
         "voice_mp3": str(mp3_path),
         "timing_json": str(timing_path),
+        "word_timing_json": str(word_timing_path),
         "duration": info["duration"],
         "beats": len(aligned),
     }

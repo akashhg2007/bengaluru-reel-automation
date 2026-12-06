@@ -28,6 +28,9 @@ VALID_BGS = {
     "bengaluru_park",
     "bengaluru_lake",
     "bengaluru_metro",
+    "bengaluru_vidhana",
+    "bengaluru_blossom",
+    "bengaluru_rain",
     "street",
     "office",
     "roof",
@@ -171,7 +174,7 @@ def _call_gemini_for_story(news_item: dict[str, str], slot: str) -> dict[str, An
         return None
 
     today_label = datetime.now().strftime("%b %d, %Y")
-    prompt = f"""You are a viral short-form storyteller creating a 9:16 animated cutout Reel for @usefullstoriess about today's real Bengaluru news & environment update.
+    prompt = f"""You are a viral short-form storyteller creating a 9:16 animated cutout Reel for @bengalurustoriess about today's real Bengaluru news & environment update.
 
 VERIFIED NEWS ITEM ({today_label}):
 - Headline: {news_item['headline']}
@@ -181,8 +184,8 @@ VERIFIED NEWS ITEM ({today_label}):
 - Daily Slot: {slot}
 
 CRITICAL ACCURACY RULE:
-- Base EVERY fact strictly on the headline/context above. Do NOT invent unverified numbers, dates, or statistics.
-- Keep narration crisp, engaging, and conversational (5 beats total, 10 to 16 words per beat, ~35 to 45 seconds total).
+- Base EVERY fact strictly on the headline/context above. Do NOT invent unverified numbers, dates, or statistics. If exact numeric stats exist in the headline, showcase them with "gauge" or "counter"; otherwise use qualitative status or verified figures only.
+- Keep narration crisp, engaging, and conversational (5 beats total, 10 to 16 words per beat, ~30 to 40 seconds total).
 - Connect the news to everyday life or Bengaluru's environment/future ("What does this mean for Namma Bengaluru?").
 
 VISUAL SCHEMA (STRICTLY JSON ONLY):
@@ -195,21 +198,31 @@ Return a single JSON object with keys:
   Line 3: engaging comment-question CTA
   Line 4: 14 hashtags mixing #Bengaluru #NammaBengaluru #BengaluruNews #Environment #Bangalore #ReelsIndia #DidYouKnow etc. (DO NOT include #shorts in Instagram caption)
 - "tags": list of 6 lowercase tag strings
-- "cast": dict of 2 original characters using ONLY valid engine keys:
+- "cast": dict of 2 distinct Bengaluru characters using ONLY valid engine keys:
   skin in ["a","b","c","d","e"], hair in ["short","bun","slick","bald","curly","long"], hex strings for hair_col/shirt/jacket/pants/shoes/bandana, optional booleans stubble/mustache/female/patched.
-- "beats": array of EXACTLY 5 objects, each with:
+- "beats": array of EXACTLY 5 objects with HIGH VISUAL VARIETY across beats:
   - "narration": string (10-16 words, spoken-friendly for TTS ONLY — avoid abbreviations like Rs./govt.; write "rupees", "crore", or "government")
-  - "bg": one of ["bengaluru_park", "bengaluru_lake", "bengaluru_metro", "street", "office", "roof", "plain", "silhouette"]
+  - "bg": choose the most fitting set per beat from ["bengaluru_vidhana", "bengaluru_blossom", "bengaluru_rain", "bengaluru_park", "bengaluru_lake", "bengaluru_metro", "street", "plain", "silhouette"]
   - "mood": one of ["dusk", "night", "day", "gold"]
-  - "chars": 0 or 1 character dict [{{"name": "<cast_key>", "x": 540, "scale": 1.48, "pose": "<pose>", "expr": "<expr>", "sil": false}}] (poses: idle/hips/cross/point/shrug/think/wave/present; expr: neutral/happy/worried/angry/sly/think/sad/shock; beat 1 can use sil=true on silhouette bg; beat 4 can use plain bg with chars=[])
-  - "overlays": 1 or 2 clean non-overlapping overlays kept in UPPER ZONE (x between 280..760, y between 300..620 when a character is present; or y 500..950 on plain bg):
+  - "zoom": [1.0, 1.14] or [1.08, 1.0] (subtle push-in or pull-back variety)
+  - "chars": 0, 1, or 2 character dicts [{{"name": "<cast_key>", "x": 540, "scale": 1.48, "pose": "<pose>", "expr": "<expr>", "flip": false, "sil": false, "talk": [[0.15, 4.5]], "gestures": [[1.5, "<next_pose>"]], "expressions": [[1.5, "<next_expr>"]]}}]:
+    - Keep visual variety across beats! For example:
+      * Beat 1: dynamic bright hook scene with host waving/presenting (NEVER silhouette)
+      * Beat 2: 2 characters reacting together in FULL COLOR (sil=false on BOTH characters; left char x=290 scale=1.32 flip=false, right char x=790 scale=1.32 flip=true; avoid pose="point" on left char) OR host + data card
+      * Beat 3: closer framing (scale=1.60, x=540) with mid-beat gesture change
+      * Beat 4: "plain" bg with chars=[] and full-center visual card/qlist/gauge (y=860 for centered solo card)
+      * Beat 5: outdoor Bengaluru park/blossom/lake scene with warm closing CTA wave
+    - Valid poses: ["idle","hips","cross","point","shrug","think","wave","up","hold","present"]
+    - Valid exprs: ["neutral","happy","worried","angry","sly","think","sad","shock"]
+  - "overlays": 1 or 2 clean non-overlapping overlays kept strictly in UPPER ZONE (x between 280..760, y between 310..580 when characters are present; or y 520..1080 on plain bg — put a single plain-bg overlay around y=860 so it fills the center!):
     Allowed overlay types:
-    - {{"type": "tag", "t0": 0.25, "x": 540, "y": 350, "title": "SHORT TITLE", "sub": "Bengaluru • {today_label}"}}
-    - {{"type": "bigword", "t0": 0.6, "x": 540, "y": 510, "text": "3-5 WORD HOOK", "size": 58, "color": "#ffd86b"}}
-    - {{"type": "stamp", "t0": 1.2, "x": 540, "y": 460, "text": "SHORT STAMP", "rot": -0.05}}
-    - {{"type": "caption", "t0": 0.25, "x": 540, "y": 390, "text": "Short clear takeaway line"}}
-    - {{"type": "icon", "t0": 0.25, "x": 540, "y": 540, "kind": "tree|drop|metro|heart|warning|shield|clock|money", "scale": 1.5}}
-    - {{"type": "qlist", "t0": 0.2, "x": 540, "y": 470, "title": "WHY IT MATTERS", "paper": true, "items": [{{"t": 0.4, "text": "Short bullet 1", "mark": "check"}}, {{"t": 1.3, "text": "Short bullet 2", "mark": "q"}}]}}
+    - {{"type": "tag", "t0": 0.25, "x": 540, "y": 340, "title": "SHORT TITLE", "sub": "Bengaluru • {today_label}"}}
+    - {{"type": "bigword", "t0": 0.6, "x": 540, "y": 495, "text": "3-5 WORD HOOK", "size": 56, "color": "#ffd86b"}}
+    - {{"type": "stamp", "t0": 1.1, "x": 540, "y": 450, "text": "SHORT STAMP", "rot": -0.05}}
+    - {{"type": "caption", "t0": 0.25, "x": 540, "y": 380, "text": "Short clear takeaway line"}}
+    - {{"type": "icon", "t0": 0.25, "x": 540, "y": 500, "kind": "tree|leaf|drop|metro|heart|warning|shield|clock|money", "scale": 1.4}}
+    - {{"type": "gauge", "t0": 0.25, "x": 540, "y": 860, "title": "SHORT METRIC", "value": 13.8, "max_val": 21.3, "unit": " km", "label": "Progress / Status", "palette": "good|warn"}} (ONLY use "gauge" when value > 0 from the news fact; NEVER use value=0)
+    - {{"type": "qlist", "t0": 0.2, "x": 540, "y": 480, "title": "WHY IT MATTERS", "paper": true, "items": [{{"t": 0.4, "text": "Short bullet 1", "mark": "check"}}, {{"t": 1.3, "text": "Short bullet 2", "mark": "q"}}]}}
     - {{"type": "speech", "char": "<cast_key>", "t0": 0.25, "dx": 0, "dy": -190, "text": "Short quote line"}}
 """
 
@@ -244,10 +257,21 @@ Return a single JSON object with keys:
 def _fallback_story(news_item: dict[str, str]) -> dict[str, Any]:
     """Deterministic factual Bengaluru news story if all Gemini text endpoints are unavailable."""
     headline = news_item["headline"]
-    is_metro = "metro" in headline.lower() or "traffic" in headline.lower()
-    is_lake = "lake" in headline.lower() or "water" in headline.lower() or "rain" in headline.lower()
-    bg_main = "bengaluru_metro" if is_metro else ("bengaluru_lake" if is_lake else "bengaluru_park")
-    icon_main = "metro" if is_metro else ("drop" if is_lake else "tree")
+    hl = headline.lower()
+    is_metro = any(k in hl for k in ("metro", "traffic", "flyover", "rail", "commut"))
+    is_rain = any(k in hl for k in ("rain", "monsoon", "flood", "weather", "shower"))
+    is_lake = any(k in hl for k in ("lake", "water", "kaveri", "cauvery", "borewell"))
+    is_gov = any(k in hl for k in ("govt", "government", "bbmp", "civic", "vidhana", "court", "bill", "tax"))
+    if is_metro:
+        bg_main, icon_main = "bengaluru_metro", "metro"
+    elif is_rain:
+        bg_main, icon_main = "bengaluru_rain", "drop"
+    elif is_lake:
+        bg_main, icon_main = "bengaluru_lake", "drop"
+    elif is_gov:
+        bg_main, icon_main = "bengaluru_vidhana", "shield"
+    else:
+        bg_main, icon_main = "bengaluru_blossom", "tree"
     today_label = datetime.now().strftime("%b %d")
 
     return {
@@ -269,70 +293,110 @@ def _fallback_story(news_item: dict[str, str]) -> dict[str, Any]:
                 "shirt": "#f0e8d8",
                 "jacket": "#3d7a5a",
                 "pants": "#2e3240",
-                "shoes": "#221c1a",
+                "shoes": "#ffffff",
                 "female": True,
-            }
+            },
+            "vikram": {
+                "skin": "c",
+                "hair": "curly",
+                "hair_col": "#1f1814",
+                "shirt": "#20639b",
+                "jacket": "#e6b84c",
+                "pants": "#2e3240",
+                "shoes": "#ffffff",
+                "stubble": True,
+            },
         },
         "beats": [
             {
                 "narration": f"Here is a big update shaping Bengaluru right now: {headline}.",
-                "bg": "silhouette",
-                "mood": "gold",
-                "chars": [{"name": "ananya", "x": 540, "scale": 1.5, "pose": "hips", "sil": True}],
-                "overlays": [
-                    {"type": "tag", "t0": 0.25, "x": 540, "y": 350, "title": "BENGALURU UPDATE", "sub": today_label},
-                    {"type": "bigword", "t0": 0.8, "x": 540, "y": 510, "text": "NAMMA BENGALURU", "size": 58, "color": "#ffd86b"},
-                ],
-            },
-            {
-                "narration": f"Reported today by {news_item['source']}, this move directly impacts our city's environment and daily life.",
                 "bg": bg_main,
-                "mood": "day",
-                "chars": [{"name": "ananya", "x": 520, "scale": 1.48, "pose": "present", "expr": "happy", "talk": [[0.2, 3.0]]}],
+                "mood": "dusk",
+                "zoom": [1.0, 1.12],
+                "chars": [
+                    {
+                        "name": "ananya",
+                        "x": 540,
+                        "scale": 1.52,
+                        "pose": "wave",
+                        "expr": "happy",
+                        "talk": [[0.15, 5.5]],
+                        "gestures": [[1.8, "present"]],
+                    }
+                ],
                 "overlays": [
-                    {"type": "tag", "t0": 0.3, "x": 360, "y": 380, "title": "ANANYA", "sub": "Bengaluru local"},
-                    {"type": "icon", "t0": 0.7, "x": 740, "y": 410, "kind": icon_main, "scale": 1.25},
+                    {"type": "tag", "t0": 0.25, "x": 540, "y": 340, "title": "BENGALURU UPDATE", "sub": today_label},
+                    {"type": "bigword", "t0": 0.7, "x": 540, "y": 495, "text": "NAMMA BENGALURU", "size": 56, "color": "#ffd86b"},
                 ],
             },
             {
-                "narration": "With rapid growth across Bengaluru, protecting green cover, clean air, and smooth travel matters more than ever.",
-                "bg": "bengaluru_park",
+                "narration": f"Reported today by {news_item['source']}, this development impacts citizens across neighborhoods.",
+                "bg": "bengaluru_vidhana" if bg_main != "bengaluru_vidhana" else "bengaluru_park",
+                "mood": "day",
+                "zoom": [1.06, 1.0],
+                "chars": [
+                    {"name": "ananya", "x": 350, "scale": 1.34, "pose": "present", "expr": "happy", "talk": [[0.15, 5.0]]},
+                    {"name": "vikram", "x": 730, "scale": 1.34, "pose": "think", "expr": "think", "flip": True},
+                ],
+                "overlays": [
+                    {"type": "tag", "t0": 0.3, "x": 360, "y": 370, "title": "ANANYA", "sub": "Bengaluru local"},
+                    {"type": "icon", "t0": 0.65, "x": 730, "y": 400, "kind": icon_main, "scale": 1.25},
+                ],
+            },
+            {
+                "narration": "Balancing urban growth, clean lakes, and green corridors remains key for our city's future.",
+                "bg": "bengaluru_blossom",
                 "mood": "dusk",
-                "chars": [{"name": "ananya", "x": 740, "scale": 1.38, "pose": "think", "expr": "think", "flip": True}],
+                "zoom": [1.0, 1.14],
+                "chars": [
+                    {
+                        "name": "vikram",
+                        "x": 700,
+                        "scale": 1.56,
+                        "pose": "point",
+                        "expr": "worried",
+                        "flip": True,
+                        "talk": [[0.15, 5.2]],
+                        "expressions": [[1.7, "think"]],
+                    }
+                ],
                 "overlays": [
                     {
                         "type": "qlist",
                         "t0": 0.2,
                         "x": 450,
-                        "y": 480,
+                        "y": 465,
                         "title": "CITY IMPACT",
                         "paper": True,
                         "items": [
                             {"t": 0.4, "text": "Greener urban spaces", "mark": "check"},
-                            {"t": 1.3, "text": "Cleaner city air & lakes", "mark": "check"},
-                            {"t": 2.2, "text": "Long-term execution?", "mark": "q"},
+                            {"t": 1.3, "text": "Cleaner air and lakes", "mark": "check"},
+                            {"t": 2.2, "text": "Timely execution?", "mark": "q"},
                         ],
                     }
                 ],
             },
             {
-                "narration": "Every tree, lake, and public transit upgrade decides how livable Bengaluru stays for the next decade.",
+                "narration": "Every civic decision and conservation project shapes Bengaluru's livability over the coming decade.",
                 "bg": "plain",
                 "bg_args": {"a": "204a38", "b": "0d1b18"},
                 "chars": [],
                 "overlays": [
-                    {"type": "icon", "t0": 0.2, "x": 540, "y": 540, "kind": icon_main, "scale": 1.7},
-                    {"type": "bigword", "t0": 0.9, "x": 540, "y": 860, "text": "PROTECT OUR CITY", "size": 62, "color": "#ffd86b"},
+                    {"type": "icon", "t0": 0.2, "x": 540, "y": 510, "kind": icon_main, "scale": 1.65},
+                    {"type": "bigword", "t0": 0.85, "x": 540, "y": 820, "text": "PROTECT OUR CITY", "size": 60, "color": "#ffd86b"},
                 ],
             },
             {
-                "narration": "What do you think Bengaluru needs most right now? Tell us in the comments below.",
+                "narration": "What do you think Bengaluru needs most right now? Share your view in the comments.",
                 "bg": "bengaluru_lake",
                 "mood": "dusk",
-                "chars": [{"name": "ananya", "x": 540, "scale": 1.48, "pose": "wave", "expr": "happy"}],
+                "zoom": [1.02, 1.10],
+                "chars": [
+                    {"name": "ananya", "x": 540, "scale": 1.50, "pose": "wave", "expr": "happy", "talk": [[0.15, 5.0]]}
+                ],
                 "overlays": [
-                    {"type": "caption", "t0": 0.25, "x": 540, "y": 380, "text": "What does Bengaluru need next?"},
-                    {"type": "stamp", "t0": 1.4, "x": 540, "y": 540, "text": "COMMENT BELOW", "rot": -0.04},
+                    {"type": "caption", "t0": 0.25, "x": 540, "y": 370, "text": "What does Bengaluru need next?"},
+                    {"type": "stamp", "t0": 1.3, "x": 540, "y": 515, "text": "COMMENT BELOW", "rot": -0.04},
                 ],
             },
         ],
@@ -382,30 +446,68 @@ def _sanitize_story(raw: dict[str, Any], news_item: dict[str, str]) -> dict[str,
         bg = b.get("bg") if b.get("bg") in VALID_BGS else "bengaluru_park"
         mood = b.get("mood") if b.get("mood") in VALID_MOODS else "dusk"
         chars = []
-        for ch in (b.get("chars") or [])[:2]:
+        raw_chars = (b.get("chars") or [])[:2]
+        is_pair = len(raw_chars) == 2
+        for ch_idx, ch in enumerate(raw_chars):
             if not isinstance(ch, dict):
                 continue
             cname = ch.get("name") if ch.get("name") in clean_cast else default_char
+            # Never turn a normal scene character into a black silhouette unless bg == "silhouette"
+            is_sil = bool(ch.get("sil", False)) and bg == "silhouette"
+            pose = ch.get("pose") if ch.get("pose") in VALID_POSES else ("wave" if idx == 0 else "present")
+            if is_pair and ch_idx == 0 and pose == "point":
+                pose = "present"
+            expr = ch.get("expr") if ch.get("expr") in VALID_EXPRS else "neutral"
+            gestures = [
+                [float(g[0]), ("hips" if is_pair and g[1] == "point" else g[1])]
+                for g in (ch.get("gestures") or [])
+                if isinstance(g, (list, tuple)) and len(g) >= 2 and g[1] in VALID_POSES
+            ]
+            if not gestures and idx in (1, 2) and ch_idx == 0 and not is_sil and not is_pair:
+                next_pose = "point" if pose != "point" else "present"
+                gestures = [[1.6, next_pose]]
+            expressions = [
+                [float(e[0]), e[1]]
+                for e in (ch.get("expressions") or [])
+                if isinstance(e, (list, tuple)) and len(e) >= 2 and e[1] in VALID_EXPRS
+            ]
+            # Auto lip-sync on the primary speaking non-silhouette character
+            raw_talk = ch.get("talk")
+            if isinstance(raw_talk, list) and raw_talk:
+                talk = [[float(t_pair[0]), float(t_pair[1])] for t_pair in raw_talk if isinstance(t_pair, (list, tuple)) and len(t_pair) >= 2]
+            elif ch_idx == 0 and not is_sil:
+                talk = [[0.15, 6.5]]
+            else:
+                talk = []
+            default_x = 290 if is_pair and ch_idx == 0 else (790 if is_pair else 540)
+            cx = float(ch.get("x", default_x))
+            if is_pair:
+                cx = min(320.0, cx) if ch_idx == 0 else max(760.0, cx)
             chars.append(
                 {
                     "name": cname,
-                    "x": max(240, min(820, float(ch.get("x", 540)))),
-                    "scale": max(1.2, min(1.6, float(ch.get("scale", 1.48)))),
-                    "pose": ch.get("pose") if ch.get("pose") in VALID_POSES else "idle",
-                    "expr": ch.get("expr") if ch.get("expr") in VALID_EXPRS else "neutral",
-                    "flip": bool(ch.get("flip", False)),
-                    "sil": bool(ch.get("sil", False)),
-                    "talk": [[0.2, 2.8]] if ch.get("talk") else [],
+                    "x": max(240, min(840, cx)),
+                    "scale": max(1.22, min(1.68, float(ch.get("scale", 1.32 if is_pair else 1.48)))),
+                    "pose": pose,
+                    "expr": expr,
+                    "flip": bool(ch.get("flip", is_pair and ch_idx == 1)),
+                    "sil": is_sil,
+                    "talk": talk,
+                    "gestures": gestures,
+                    "expressions": expressions,
                 }
             )
         has_chars = len(chars) > 0
+        raw_ovs = [ov for ov in (b.get("overlays") or [])[:2] if isinstance(ov, dict)]
         overlays = []
-        for ov in (b.get("overlays") or [])[:2]:
-            if not isinstance(ov, dict):
-                continue
+        for ov_idx, ov in enumerate(raw_ovs):
             otype = ov.get("type")
-            max_y = 620 if has_chars else 1180
-            oy = max(300, min(max_y, float(ov.get("y", 420))))
+            max_y = 580 if has_chars else 1120
+            default_oy = (840 if len(raw_ovs) == 1 else (560 if ov_idx == 0 else 960)) if not has_chars else 420
+            oy_raw = float(ov.get("y", default_oy))
+            if not has_chars and len(raw_ovs) == 1 and oy_raw < 680:
+                oy_raw = 860.0
+            oy = max(310, min(max_y, oy_raw))
             ox = max(280, min(780, float(ov.get("x", 540))))
             clean_ov = dict(ov)
             clean_ov["x"] = ox
@@ -413,15 +515,42 @@ def _sanitize_story(raw: dict[str, Any], news_item: dict[str, str]) -> dict[str,
             clean_ov["t0"] = float(ov.get("t0", 0.25))
             if otype == "icon" and clean_ov.get("kind") not in VALID_ICONS:
                 clean_ov["kind"] = "tree"
+            if otype == "gauge":
+                g_val = float(clean_ov.get("value", 70))
+                if g_val <= 0:
+                    # Replace an empty 0% gauge with an engaging bold status card instead of an empty grey arc
+                    clean_ov = {
+                        "type": "card",
+                        "t0": clean_ov["t0"],
+                        "x": ox,
+                        "y": oy,
+                        "title": str(clean_ov.get("title", "CITY UPDATE"))[:28],
+                        "lines": [str(clean_ov.get("label", "Status Under Review"))[:34], "Action Awaited"],
+                        "paper": True,
+                    }
+                else:
+                    clean_ov["title"] = str(clean_ov.get("title", "CITY METRIC"))[:28]
+                    clean_ov["value"] = g_val
+                    clean_ov["max_val"] = max(1.0, float(clean_ov.get("max_val", 100)))
+                    clean_ov["unit"] = str(clean_ov.get("unit", "%"))[:8]
+                    clean_ov["label"] = str(clean_ov.get("label", ""))[:30]
+                    clean_ov["palette"] = clean_ov.get("palette") if clean_ov.get("palette") in ("good", "warn") else "good"
             if otype == "speech":
                 clean_ov["char"] = clean_ov.get("char") if clean_ov.get("char") in clean_cast else default_char
                 clean_ov["dy"] = min(-175, float(clean_ov.get("dy", -190)))
             overlays.append(clean_ov)
 
+        zoom_raw = b.get("zoom")
+        if isinstance(zoom_raw, (list, tuple)) and len(zoom_raw) == 2:
+            zoom = [max(0.95, min(1.2, float(zoom_raw[0]))), max(0.95, min(1.2, float(zoom_raw[1])))]
+        else:
+            zoom = [1.0, 1.14] if idx % 2 == 0 else [1.10, 1.0]
+
         beat_obj: dict[str, Any] = {
             "narration": str(b["narration"]).strip(),
             "bg": bg,
             "mood": mood,
+            "zoom": zoom,
             "chars": chars,
             "overlays": overlays,
         }

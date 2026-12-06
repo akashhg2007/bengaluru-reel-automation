@@ -15,6 +15,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from config import load_json, probe_media, require_binary
+from generate_tts import build_word_chunks
 import vertical_engine as ve
 
 
@@ -100,6 +101,7 @@ def _overlay_sfx_events(beat_t0: float, beat_dur: float, ov: dict[str, Any]) -> 
         "caption": "swish",
         "card": "paper",
         "counter": "coins",
+        "gauge": "ding",
     }
     if kind in map_simple:
         events.append((beat_t0 + t0, map_simple[kind]))
@@ -143,7 +145,7 @@ def build_sfx_wav(beats: list[dict[str, Any]], total_dur: float, out_wav: Path) 
         end = min(len(track), i + len(s))
         track[i:end] += s[: end - i]
 
-    amb = np.convolve(rng.standard_normal(len(track)), np.ones(200) / 200, "same") * 0.018
+    amb = np.convolve(rng.standard_normal(len(track)), np.ones(200) / 200, "same") * 0.014
     track = np.clip(track + amb, -1.0, 1.0)
     out_wav.parent.mkdir(parents=True, exist_ok=True)
     with wave.open(str(out_wav), "w") as w:
@@ -151,6 +153,65 @@ def build_sfx_wav(beats: list[dict[str, Any]], total_dur: float, out_wav: Path) 
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes((track * 32767 * 0.9).astype(np.int16).tobytes())
+    return out_wav
+
+
+def build_music_wav(total_dur: float, category: str, out_wav: Path) -> Path:
+    """Synthesize a warm copyright-safe lo-fi ambient music bed for Reels."""
+    n_samples = max(SR, int((total_dur + 0.6) * SR))
+    t = np.arange(n_samples, dtype=np.float64) / SR
+    bed = np.zeros(n_samples, dtype=np.float64)
+
+    # Warm uplifting progression: Fmaj7 -> Em7 -> Dm7 -> Cmaj7 (2.0s per chord)
+    chords = (
+        (174.61, 220.00, 261.63, 329.63),
+        (164.81, 196.00, 246.94, 293.66),
+        (146.83, 174.61, 220.00, 261.63),
+        (130.81, 164.81, 196.00, 246.94),
+    )
+    bar_sec = 2.0
+    bar_samples = int(bar_sec * SR)
+    total_bars = math.ceil(n_samples / bar_samples)
+    for b_idx in range(total_bars):
+        i0 = b_idx * bar_samples
+        i1 = min(n_samples, i0 + bar_samples)
+        lt = (np.arange(i1 - i0, dtype=np.float64)) / SR
+        chord = chords[b_idx % len(chords)]
+        bar_env = np.minimum(1.0, lt / 0.14) * np.minimum(1.0, np.maximum(0.0, (bar_sec - lt) / 0.18))
+        pad = np.zeros_like(lt)
+        for freq in chord:
+            pad += 0.14 * np.sin(2 * np.pi * freq * lt) + 0.025 * np.sin(2 * np.pi * (freq * 2.0) * lt)
+        # Warm low bass root
+        pad += 0.18 * np.sin(2 * np.pi * (chord[0] * 0.5) * lt)
+        bed[i0:i1] += pad * bar_env
+
+    # Delicate marimba/kalimba pulse every 0.5s for rhythmic momentum
+    motif = (523.25, 659.25, 587.33, 783.99, 659.25, 523.25, 587.33, 440.00)
+    if category == "civic":
+        motif = (523.25, 659.25, 783.99, 659.25, 880.00, 783.99, 659.25, 587.33)
+    step_sec = 0.5
+    step_samples = int(step_sec * SR)
+    for s_idx in range(n_samples // step_samples):
+        i0 = s_idx * step_samples
+        i1 = min(n_samples, i0 + int(0.45 * SR))
+        lt = np.arange(i1 - i0, dtype=np.float64) / SR
+        f = motif[s_idx % len(motif)]
+        pluck = 0.09 * np.sin(2 * np.pi * f * lt) * np.minimum(1.0, lt / 0.006) * np.exp(-lt * 8.0)
+        bed[i0:i1] += pluck
+
+    # Smooth fade-in and fade-out + safe normalization
+    fade_in = np.minimum(1.0, t / 0.5)
+    fade_out = np.minimum(1.0, np.maximum(0.0, (total_dur - t) / 1.4))
+    bed *= fade_in * fade_out
+    peak = max(float(np.max(np.abs(bed))), 1e-6)
+    bed = (bed / peak) * 0.45
+
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(out_wav), "w") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes((bed * 32767).astype(np.int16).tobytes())
     return out_wav
 
 
@@ -247,6 +308,20 @@ def _draw_overlay(
         ve.v_qlist(c, lt, x, y, ov["title"], items, w=float(ov.get("w", 700)), paper=bool(ov.get("paper", True)), t0=t0)
     elif kind == "counter":
         ve.v_counter(c, lt, t0, t1, x, y, float(ov.get("from", 0)), float(ov["to"]), ov.get("prefix", "$"))
+    elif kind == "gauge":
+        ve.v_gauge(
+            c,
+            lt,
+            t0,
+            x,
+            y,
+            ov.get("title", "CITY METRIC"),
+            float(ov.get("value", 75)),
+            float(ov.get("max_val", 100)),
+            ov.get("unit", "%"),
+            ov.get("label", ""),
+            ov.get("palette", "good"),
+        )
     elif kind == "icon":
         ve.v_icon(c, lt, t0, x, y, ov["kind"], s=float(ov.get("scale", 1.0)), t1=ov.get("t1"))
     elif kind == "speech":
@@ -311,7 +386,12 @@ def _prepare_beats(story: dict[str, Any], timing_data: list[list[dict[str, Any]]
     return beats
 
 
-def _render_frame(beats: list[dict[str, Any]], total_dur: float, t: float) -> cairo.ImageSurface:
+def _render_frame(
+    beats: list[dict[str, Any]],
+    total_dur: float,
+    t: float,
+    word_chunks: list[dict[str, Any]] | None = None,
+) -> cairo.ImageSurface:
     """Render one 1080x1920 frame at global time t."""
     b = next((x for x in beats if x["t0"] <= t < x["t1"]), beats[-1])
     lt = max(0.0, t - b["t0"])
@@ -384,6 +464,10 @@ def _render_frame(beats: list[dict[str, Any]], total_dur: float, t: float) -> ca
             _draw_overlay(c, lt, dur, ov, b["chars_by_id"])
         c.restore()
 
+    if word_chunks:
+        ve.v_word_captions(c, word_chunks, t)
+    ve.v_progress_bar(c, t, total_dur)
+
     # Shot transitions + closing fade-out (keep frame 0 vibrant for instant hook & Reel covers)
     fade = 0.0
     if b is not beats[0]:
@@ -398,12 +482,22 @@ def _render_frame(beats: list[dict[str, Any]], total_dur: float, t: float) -> ca
     return surf
 
 
+def _load_or_build_word_chunks(episode_dir: Path, aligned: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    wt_path = episode_dir / "word_timing.json"
+    if wt_path.exists():
+        data = load_json(wt_path)
+        if isinstance(data, list) and data:
+            return data
+    return build_word_chunks(aligned)
+
+
 def render_qc_sheet(episode_dir: Path, story_path: Path, timing_path: Path) -> Path:
     """Render a 540x960-per-tile QC contact sheet across all shots."""
     story = load_json(story_path)
     ve.register_cast(story.get("cast"))
     timing_data = load_json(timing_path)
     beats = _prepare_beats(story, timing_data, episode_dir)
+    word_chunks = _load_or_build_word_chunks(episode_dir, timing_data[0])
     total_dur = beats[-1]["t1"]
 
     tile_w, tile_h = 540, 960
@@ -415,7 +509,7 @@ def render_qc_sheet(episode_dir: Path, story_path: Path, timing_path: Path) -> P
     tmp_png = episode_dir / "_qc_tmp.png"
     for idx, b in enumerate(beats):
         sample_t = b["t0"] + (b["t1"] - b["t0"]) * 0.72
-        surf = _render_frame(beats, total_dur, sample_t)
+        surf = _render_frame(beats, total_dur, sample_t, word_chunks=word_chunks)
         surf.write_to_png(str(tmp_png))
         im = Image.open(tmp_png).resize((tile_w, tile_h), Image.Resampling.LANCZOS)
         ox = (idx % cols) * tile_w
@@ -433,16 +527,18 @@ def render_qc_sheet(episode_dir: Path, story_path: Path, timing_path: Path) -> P
 
 
 def render_full_reel(episode_dir: Path, story_path: Path, timing_path: Path, voice_mp3: Path) -> dict[str, Any]:
-    """Render 1080x1920 video, generate SFX, mix audio with loudnorm=-14, and probe output."""
+    """Render 1080x1920 video, generate SFX + ambient music bed, mix at -14 LUFS, and probe output."""
     ffmpeg = require_binary("ffmpeg")
     story = load_json(story_path)
     ve.register_cast(story.get("cast"))
     timing_data = load_json(timing_path)
     beats = _prepare_beats(story, timing_data, episode_dir)
+    word_chunks = _load_or_build_word_chunks(episode_dir, timing_data[0])
     total_dur = beats[-1]["t1"]
 
     raw_video = episode_dir / "_video_raw.mp4"
     sfx_wav = episode_dir / "sfx.wav"
+    bgm_wav = episode_dir / "bgm.wav"
     final_mp4 = episode_dir / "reel.mp4"
 
     cmd_vid = [
@@ -463,9 +559,9 @@ def render_full_reel(episode_dir: Path, story_path: Path, timing_path: Path, voi
         "-c:v",
         "libx264",
         "-preset",
-        "veryfast",
+        "medium",
         "-crf",
-        "18",
+        "16",
         "-pix_fmt",
         "yuv420p",
         str(raw_video),
@@ -474,7 +570,7 @@ def render_full_reel(episode_dir: Path, story_path: Path, timing_path: Path, voi
     assert proc.stdin is not None
     n_frames = max(1, int(math.ceil(total_dur * ve.FPS)))
     for frame_idx in range(n_frames):
-        surf = _render_frame(beats, total_dur, frame_idx / ve.FPS)
+        surf = _render_frame(beats, total_dur, frame_idx / ve.FPS, word_chunks=word_chunks)
         proc.stdin.write(bytes(surf.get_data()))
     proc.stdin.close()
     rc = proc.wait()
@@ -482,8 +578,9 @@ def render_full_reel(episode_dir: Path, story_path: Path, timing_path: Path, voi
         raise RuntimeError(f"ffmpeg raw video render failed with code {rc}")
 
     build_sfx_wav(beats, total_dur, sfx_wav)
+    build_music_wav(total_dur, str(story.get("news_category", "env")), bgm_wav)
 
-    # Mix voice + ducked SFX (0.45) + EBU R128 loudness normalization (-14 LUFS)
+    # Mix voice + ducked SFX (0.45) + subtle ambient music (0.20) + EBU R128 loudness normalization (-14 LUFS)
     cmd_mix = [
         ffmpeg,
         "-y",
@@ -495,8 +592,10 @@ def render_full_reel(episode_dir: Path, story_path: Path, timing_path: Path, voi
         str(voice_mp3),
         "-i",
         str(sfx_wav),
+        "-i",
+        str(bgm_wav),
         "-filter_complex",
-        "[2:a]volume=0.45[sfx];[1:a][sfx]amix=inputs=2:duration=first:dropout_transition=2,loudnorm=I=-14:TP=-1.5:LRA=11[aout]",
+        "[2:a]volume=0.45[sfx];[3:a]volume=0.20[bgm];[1:a][sfx][bgm]amix=inputs=3:duration=first:dropout_transition=2,loudnorm=I=-14:TP=-1.5:LRA=11[aout]",
         "-map",
         "0:v:0",
         "-map",
@@ -519,7 +618,7 @@ def render_full_reel(episode_dir: Path, story_path: Path, timing_path: Path, voi
         raw_video.unlink()
 
     metrics = probe_media(final_mp4)
-    return {"reel_mp4": str(final_mp4), "sfx_wav": str(sfx_wav), "metrics": metrics}
+    return {"reel_mp4": str(final_mp4), "sfx_wav": str(sfx_wav), "bgm_wav": str(bgm_wav), "metrics": metrics}
 
 
 def main() -> None:

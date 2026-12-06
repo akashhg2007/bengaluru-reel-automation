@@ -5,11 +5,15 @@ from __future__ import annotations
 import math
 import os
 import random
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import cairo
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
 
-from config import ensure_skill_scripts_on_path
+from config import ROOT_DIR, ensure_skill_scripts_on_path
 
 ensure_skill_scripts_on_path()
 import engine  # noqa: E402
@@ -17,11 +21,12 @@ import engine  # noqa: E402
 # Configure engine globals for 9:16 Reels / Shorts
 W, H, FPS = 1080, 1920, 30
 FEET = 1520
+FONTS_DIR = ROOT_DIR / "assets" / "fonts"
 
 engine.W = W
 engine.H = H
 engine.FPS = FPS
-engine.FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
+engine.FONT = "Segoe UI" if os.name == "nt" else "Poppins"
 
 random.seed(7)
 engine.STARS = [(random.random() * (W + 240) - 120, random.random() * 720, random.random()) for _ in range(85)]
@@ -489,6 +494,151 @@ def vset_bengaluru_metro(c: cairo.Context, t: float, mood: str = "dusk") -> None
     _tree(c, 960, 1390, 0.8, engine.hexc("5a3b26"), engine.hexc("3f7a44"))
 
 
+def vset_bengaluru_vidhana(c: cairo.Context, t: float, mood: str = "dusk") -> None:
+    """Bengaluru Vidhana Soudha dusk/night monument scene."""
+    m = engine.MOODS.get(mood, engine.MOODS["dusk"])
+    engine.sky(c, m)
+    if mood == "night":
+        engine.stars(c, 0.7)
+        engine.sun(c, 540, 560, 85, m, True)
+    else:
+        engine.sun(c, 540, 960, 145, m)
+    engine.cloud(c, 150 + t * 4, 340, 0.95, (*engine.hexc(m["near"])[:3], 0.42))
+    engine.cloud(c, 740 + t * 3, 280, 1.05, (*engine.hexc(m["near"])[:3], 0.36))
+
+    # Distant garden-city horizon
+    _mountains(
+        c,
+        1360,
+        [(-120, 1240), (180, 1170), (540, 1220), (860, 1165), (1180, 1245)],
+        engine.hexc(m["far"]),
+    )
+
+    # Vidhana Soudha facade centered cleanly above character ground
+    base_y = 1350
+    stone = engine.hexc("dfb673" if mood != "night" else "9c7d4d")
+    dark_stone = engine.darker(stone, 0.78)
+    win_glow = engine.hexc("ffe38e")
+
+    # Side wings
+    engine.rrect(c, 70, base_y - 165, 940, 165, 4)
+    engine.fs(c, stone, 3)
+    for wx in range(10):
+        xx = 104 + wx * 88
+        if 370 < xx < 660:
+            continue
+        engine.rrect(c, xx, base_y - 128, 30, 48, 8)
+        engine.fs(c, win_glow, 2)
+        engine.rrect(c, xx, base_y - 62, 30, 42, 6)
+        engine.fs(c, dark_stone, 2)
+
+    # Central elevated block, portico columns, and Neo-Dravidian dome + chhatris
+    engine.rrect(c, 325, base_y - 240, 430, 240, 4)
+    engine.fs(c, stone, 3)
+    for cx in range(365, 725, 58):
+        engine.rrect(c, cx, base_y - 155, 20, 155, 2)
+        engine.fs(c, engine.hexc("f2d08f" if mood != "night" else "bfa068"), 2.4)
+    # Central dome & flanking chhatris
+    for dx, r_dome in ((390, 38), (690, 38), (540, 78)):
+        c.new_sub_path()
+        c.arc(dx, base_y - 240, r_dome, math.pi, 0)
+        c.close_path()
+        engine.fs(c, dark_stone, 3)
+        engine.rrect(c, dx - 6, base_y - 240 - r_dome - 20, 12, 22, 3)
+        engine.fs(c, engine.hexc("f5cf6e"), 2)
+
+    # Lush front avenue lawn & garden trees
+    g = cairo.LinearGradient(0, 1350, 0, H)
+    g.add_color_stop_rgba(0, *engine.hexc("4d8442" if mood != "night" else "1f3d26"))
+    g.add_color_stop_rgba(1, *engine.hexc("2f5728" if mood != "night" else "122416"))
+    c.rectangle(-200, 1350, W + 400, H)
+    c.set_source(g)
+    c.fill()
+    c.move_to(-200, 1350)
+    c.line_to(W + 200, 1350)
+    engine.stroke(c, 3)
+    _tree(c, 110, 1380, 1.0, engine.hexc("5b3b24"), engine.hexc("3d7a44"))
+    _tree(c, 965, 1380, 1.0, engine.hexc("5b3b24"), engine.hexc("3d7a44"))
+
+
+def vset_bengaluru_blossom(c: cairo.Context, t: float, mood: str = "day") -> None:
+    """Bengaluru Tabebuia pink blossom avenue with gently drifting petals."""
+    vset_bengaluru_park(c, t, mood=mood)
+    pink1 = engine.hexc("f493bd")
+    pink2 = engine.hexc("fad0e2")
+    pink3 = engine.hexc("df6a9f")
+    # Lush blossom clusters across park tree crowns
+    clusters = (
+        (115, 1085, 36, pink1),
+        (215, 1045, 42, pink2),
+        (165, 1140, 32, pink3),
+        (865, 1060, 40, pink1),
+        (955, 1110, 36, pink2),
+        (905, 1020, 30, pink3),
+        (540, 1145, 28, pink2),
+    )
+    for bx, by, r, col in clusters:
+        c.new_sub_path()
+        c.arc(bx, by, r, 0, math.tau)
+        c.set_source_rgba(*col[:3], 0.92)
+        c.fill()
+    # Animated falling pink petals drifting gently across the frame
+    for i in range(24):
+        px = ((i * 113 + t * (28 + (i % 4) * 9) + math.sin(t * 2.1 + i) * 24) % (W + 80)) - 40
+        py = ((i * 167 + t * (62 + (i % 5) * 14)) % 1420) + 120
+        c.save()
+        c.translate(px, py)
+        c.rotate(t * 1.4 + i)
+        c.scale(1.6, 0.8)
+        c.arc(0, 0, 5.5, 0, math.tau)
+        c.set_source_rgba(*pink2[:3], 0.85)
+        c.fill()
+        c.restore()
+
+
+def vset_bengaluru_rain(c: cairo.Context, t: float, mood: str = "dusk") -> None:
+    """Bengaluru monsoon evening street with animated raindrops and warm puddle reflections."""
+    rain_m = dict(engine.MOODS.get(mood, engine.MOODS["dusk"]))
+    rain_m["sky1"] = "2b384e"
+    rain_m["sky2"] = "4b5d78"
+    engine.sky(c, rain_m)
+    engine.cloud(c, 160 + t * 8, 300, 1.15, (*engine.hexc("677691")[:3], 0.72))
+    engine.cloud(c, 690 + t * 6, 250, 1.3, (*engine.hexc("54637c")[:3], 0.72))
+    engine.skyline(c, 1340, rain_m, t, True)
+
+    # Wet asphalt avenue & glowing warm streetlamps
+    c.rectangle(-200, 1340, W + 400, H)
+    engine.fs(c, engine.hexc("232936"))
+    for lx in (175, 905):
+        engine.rrect(c, lx - 6, 980, 12, 360, 3)
+        engine.fs(c, engine.hexc("3d4454"), 2)
+        engine.glow(c, lx, 985, 85, (1.0, 0.88, 0.55), 0.35, 3)
+        c.arc(lx, 985, 16, 0, math.tau)
+        engine.fs(c, engine.hexc("ffe89e"), 2)
+
+    # Road puddle ripples
+    for px, py, rad in ((310, 1520, 48), (770, 1465, 40)):
+        r_anim = rad + (t * 28) % 24
+        c.save()
+        c.translate(px, py)
+        c.scale(2.2, 0.55)
+        c.arc(0, 0, r_anim, 0, math.tau)
+        c.set_source_rgba(0.62, 0.80, 0.96, max(0.08, 0.45 - ((t * 28) % 24) / 60.0))
+        c.set_line_width(2.5)
+        c.stroke()
+        c.restore()
+
+    # Crisp diagonal falling monsoon rain streaks
+    c.set_source_rgba(0.76, 0.89, 1.0, 0.42)
+    c.set_line_width(2.0)
+    for i in range(65):
+        rx = ((i * 97 - t * 180) % (W + 160)) - 80
+        ry = ((i * 193 + t * 920) % (H + 120)) - 60
+        c.move_to(rx, ry)
+        c.line_to(rx - 10, ry + 34)
+        c.stroke()
+
+
 VSETS = {
     "apt": vset_apt,
     "night": vset_night,
@@ -503,6 +653,9 @@ VSETS = {
     "bengaluru_park": vset_bengaluru_park,
     "bengaluru_lake": vset_bengaluru_lake,
     "bengaluru_metro": vset_bengaluru_metro,
+    "bengaluru_vidhana": vset_bengaluru_vidhana,
+    "bengaluru_blossom": vset_bengaluru_blossom,
+    "bengaluru_rain": vset_bengaluru_rain,
 }
 
 
@@ -794,3 +947,159 @@ def v_icon(
         c.restore()
         return
     engine.icon(c, t, t0, xx, yy, kind, s, t1)
+
+
+def v_gauge(
+    c: cairo.Context,
+    lt: float,
+    t0: float,
+    x: float,
+    y: float,
+    title: str,
+    value: float,
+    max_val: float = 100.0,
+    unit: str = "%",
+    label: str = "",
+    palette: str = "good",
+) -> None:
+    """Animated semicircular data/AQI/impact gauge card for Bengaluru metrics."""
+    if lt < t0:
+        return
+    s = engine.pop(lt, t0, 0.3)
+    prog = engine.ease((lt - t0 - 0.1) / 0.85)
+    frac = engine.clamp(value / max(1e-6, max_val)) * prog
+    cx, cy = engine.clamp(x, 380, 700), engine.clamp(y, 380, 1180)
+    w, h = 640, 330
+
+    if palette == "warn":
+        arc_col = engine.hexc("e05248" if value / max(1e-6, max_val) > 0.6 else "e6a435")
+    else:
+        arc_col = engine.hexc("44a35d")
+
+    c.save()
+    c.translate(cx, cy)
+    c.scale(engine.S(s), engine.S(s))
+    engine.shadow_rect(c, -w / 2, -h / 2, w, h, 14)
+    engine.rrect(c, -w / 2, -h / 2, w, h, 14)
+    engine.fs(c, engine.hexc("fbf6e8"), 3.5)
+
+    engine.text_c(c, title.upper(), 0, -h / 2 + 48, 26, engine.LINE)
+    # Gauge semicircle track
+    arc_cx, arc_cy, arc_r = 0, 68, 134
+    c.set_line_width(24)
+    c.set_line_cap(cairo.LINE_CAP_ROUND)
+    c.new_sub_path()
+    c.arc(arc_cx, arc_cy, arc_r, math.pi, 0)
+    c.set_source_rgba(0.18, 0.20, 0.24, 0.14)
+    c.stroke()
+
+    if frac > 0.005:
+        c.new_sub_path()
+        c.arc(arc_cx, arc_cy, arc_r, math.pi, math.pi + math.pi * frac)
+        c.set_source_rgba(*arc_col)
+        c.stroke()
+    c.set_line_cap(cairo.LINE_CAP_BUTT)
+
+    cur_v = value * prog
+    val_txt = f"{int(round(cur_v))}{unit}" if abs(value - round(value)) < 0.05 else f"{cur_v:.1f}{unit}"
+    engine.text_c(c, val_txt, 0, arc_cy - 18, 52, engine.LINE)
+    if label:
+        engine.text_c(c, label, 0, h / 2 - 26, 26, arc_col)
+    c.restore()
+
+
+def v_progress_bar(c: cairo.Context, t: float, total_dur: float) -> None:
+    """Subtle top safe-zone Reel pacing bar showing overall story progress."""
+    frac = engine.clamp(t / max(0.1, total_dur))
+    bw, bh = 700, 7
+    bx, by = (W - bw) / 2, 224
+    engine.rrect(c, bx, by, bw, bh, 3.5)
+    c.set_source_rgba(1.0, 1.0, 1.0, 0.22)
+    c.fill()
+    if frac > 0.005:
+        engine.rrect(c, bx, by, max(bh, bw * frac), bh, 3.5)
+        c.set_source_rgba(1.0, 0.85, 0.34, 0.92)
+        c.fill()
+
+
+@lru_cache(maxsize=4)
+def _load_caption_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    for fname in ("Poppins-ExtraBold.ttf", "Poppins-Bold.ttf", "Poppins-SemiBold.ttf"):
+        fpath = FONTS_DIR / fname
+        if fpath.exists():
+            return ImageFont.truetype(str(fpath), size=size)
+    return ImageFont.load_default()
+
+
+def v_word_captions(c: cairo.Context, word_chunks: list[dict[str, Any]], t: float) -> None:
+    """Render bold Poppins word-by-word kinetic subtitles cleanly above Instagram bottom UI."""
+    chunk = next((ch for ch in word_chunks if ch["t0"] <= t <= ch["t1"]), None)
+    if not chunk:
+        return
+    words = chunk.get("words") or []
+    if not words:
+        return
+
+    active_idx = 0
+    for idx, w in enumerate(words):
+        if t >= w["t0"]:
+            active_idx = idx
+
+    strip_w, strip_h = 940, 130
+    gap = 18
+    font = _load_caption_font(46)
+    widths: list[int] = []
+    tmp = Image.new("RGBA", (strip_w, strip_h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(tmp)
+    for fsize in (46, 40, 34, 28):
+        font = _load_caption_font(fsize)
+        widths = [
+            (lambda box: box[2] - box[0])(draw.textbbox((0, 0), w["text"], font=font, stroke_width=3))
+            for w in words
+        ]
+        total_w = sum(widths) + gap * max(0, len(words) - 1)
+        if total_w <= strip_w - 64:
+            break
+    else:
+        total_w = sum(widths) + gap * max(0, len(words) - 1)
+    pad_x, pad_y = 28, 16
+    pill_w = min(strip_w - 16, total_w + pad_x * 2)
+    pill_x0 = (strip_w - pill_w) // 2
+    draw.rounded_rectangle(
+        [pill_x0, 18, pill_x0 + pill_w, 18 + 68 + pad_y],
+        radius=20,
+        fill=(14, 16, 24, 205),
+        outline=(255, 255, 255, 45),
+        width=2,
+    )
+
+    cur_x = (strip_w - total_w) // 2
+    text_y = 28
+    for idx, (w, w_px) in enumerate(zip(words, widths)):
+        is_active = idx == active_idx
+        fill_col = (255, 218, 72, 255) if is_active else (248, 250, 255, 255)
+        draw.text(
+            (cur_x, text_y),
+            w["text"],
+            font=font,
+            fill=fill_col,
+            stroke_width=3,
+            stroke_fill=(10, 12, 18, 240),
+        )
+        cur_x += w_px + gap
+
+    arr = np.asarray(tmp, dtype=np.uint8)
+    # PIL RGBA -> Cairo ARGB32 (BGRA byte order on little-endian) with premultiplied alpha
+    bgra = np.empty_like(arr)
+    alpha_f = arr[:, :, 3:4].astype(np.float32) / 255.0
+    bgra[:, :, 0] = (arr[:, :, 2] * alpha_f[:, :, 0]).astype(np.uint8)
+    bgra[:, :, 1] = (arr[:, :, 1] * alpha_f[:, :, 0]).astype(np.uint8)
+    bgra[:, :, 2] = (arr[:, :, 0] * alpha_f[:, :, 0]).astype(np.uint8)
+    bgra[:, :, 3] = arr[:, :, 3]
+    buf = bytearray(bgra.tobytes())
+    surf = cairo.ImageSurface.create_for_data(buf, cairo.FORMAT_ARGB32, strip_w, strip_h, strip_w * 4)
+
+    c.save()
+    c.set_source_surface(surf, (W - strip_w) / 2, 1540)
+    c.paint()
+    c.restore()
