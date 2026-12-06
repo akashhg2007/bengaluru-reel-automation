@@ -16,6 +16,25 @@
         "permalink": "https://www.instagram.com/reel/DgnW4IvIvEk/",
         "uploaded_at": "2026-12-06T17:10:31.137146+00:00"
       }
+    },
+    {
+      "slug": "bengaluru-s-namma-metro-pink-line-moves-closer-to-fu",
+      "title": "Pink Line Metro Trials Begin",
+      "news_headline": "Bengaluru's Namma Metro Pink Line moves closer to full operations as trials begin on its 13.76-km underground stretch, with the 21.26-km corridor expected to open for commuters in 7-8 months; here's what to know",
+      "news_source": "The Times of India",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-06_evening_bengaluru-s-namma-metro-pink-line-mo",
+      "published_at": "2026-12-06T17:43:14.070295",
+      "youtube": {
+        "status": "skipped",
+        "reason": "ENABLE_YOUTUBE=false"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123050935983880",
+        "media_id": "18115222127266515",
+        "permalink": "https://www.instagram.com/reel/DgnaqEpzKCY/",
+        "uploaded_at": "2026-12-06T17:43:14.066198+00:00"
+      }
     }
   ]
 }
