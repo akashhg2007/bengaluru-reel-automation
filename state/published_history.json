@@ -55,6 +55,30 @@
         "thumb_offset_ms": 3600,
         "uploaded_at": "2026-12-06T18:14:30.186644+00:00"
       }
+    },
+    {
+      "slug": "bengaluru-metro-to-retain-written-promotion-tests",
+      "title": "Metro Retains Promotion Tests",
+      "news_headline": "Bengaluru Metro to Retain Written Promotion Tests",
+      "news_source": "NammaWard",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-06_evening_bengaluru-metro-to-retain-written-pr",
+      "published_at": "2026-12-06T18:33:03.917994",
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "UDFoBNqdRNg",
+        "url": "https://www.youtube.com/shorts/UDFoBNqdRNg",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-06T18:32:28.817354+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123058123983880",
+        "media_id": "18130025360298569",
+        "permalink": "https://www.instagram.com/reel/DgngXn4AViv/",
+        "thumb_offset_ms": 3912,
+        "uploaded_at": "2026-12-06T18:33:03.913313+00:00"
+      }
     }
   ]
 }
