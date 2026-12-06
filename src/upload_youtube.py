@@ -62,7 +62,7 @@ def get_youtube_credentials(interactive: bool = False) -> Any:
         )
 
     flow = InstalledAppFlow.from_client_secrets_file(str(secret_path), SCOPES)
-    creds = flow.run_local_server(port=0)
+    creds = flow.run_local_server(port=0, access_type="offline", prompt="consent")
     token_path.parent.mkdir(parents=True, exist_ok=True)
     token_path.write_text(creds.to_json(), encoding="utf-8")
     return creds
@@ -86,13 +86,13 @@ def upload_youtube_short(
         raise FileNotFoundError(f"Video not found: {video_path}")
     story = load_json(story_path)
 
-    title = (story.get("youtube_title") or story.get("title") or "Daily Story #Shorts").strip()
+    title = (story.get("youtube_title") or story.get("title") or "Bengaluru Update #Shorts").strip()
     if "#shorts" not in title.lower():
         title = f"{title[:92]} #Shorts"
     title = title[:100]
 
     caption = (story.get("caption") or "").strip()
-    description = f"{caption}\n\n#Shorts #History #Storytime".strip()
+    description = f"{caption}\n\n#Shorts #Bengaluru #NammaBengaluru".strip()
     tags = list(dict.fromkeys(["Shorts", *(story.get("tags") or [])]))[:15]
     privacy = os.environ.get("YOUTUBE_PRIVACY_STATUS", "public").strip().lower()
     category_id = os.environ.get("YOUTUBE_CATEGORY_ID", "27").strip()
