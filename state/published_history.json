@@ -35,6 +35,26 @@
         "permalink": "https://www.instagram.com/reel/DgnaqEpzKCY/",
         "uploaded_at": "2026-12-06T17:43:14.066198+00:00"
       }
+    },
+    {
+      "slug": "despite-2023-24-waiver-bengaluru-govt-schools-contin",
+      "title": "School Bills Shock in Bengaluru",
+      "news_headline": "Despite 2023-24 waiver, Bengaluru govt. schools continue to receive power, water bills",
+      "news_source": "The Hindu",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-06_morning_despite-2023-24-waiver-bengaluru-gov",
+      "published_at": "2026-12-06T18:14:30.190621",
+      "youtube": {
+        "status": "skipped",
+        "reason": "ENABLE_YOUTUBE=false"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123054946983880",
+        "media_id": "18108650861023378",
+        "permalink": "https://www.instagram.com/reel/DgnePN7Bi9h/",
+        "thumb_offset_ms": 3600,
+        "uploaded_at": "2026-12-06T18:14:30.186644+00:00"
+      }
     }
   ]
 }
