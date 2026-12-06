@@ -1,0 +1,139 @@
+{
+  "topics": [
+    {
+      "slug": "roman-street-baker-110ad",
+      "title": "What if you were born as a Roman Street Baker?",
+      "era": "110 AD • Rome",
+      "role": "Street Baker",
+      "setting": "street",
+      "mood": "dusk",
+      "broll_prompt": "Atmospheric animated 2D storybook illustration style, ancient Roman cobblestone street at dawn with glowing brick bread oven smoke rising in golden dusk light, warm painterly lighting, vertical 9:16, no text"
+    },
+    {
+      "slug": "victorian-mudlark-1855",
+      "title": "What if you were born as a Victorian River Scavenger?",
+      "era": "1855 • London",
+      "role": "Thames Mudlark",
+      "setting": "street",
+      "mood": "night",
+      "broll_prompt": "Moody misty Victorian Thames riverbank at low tide under gaslight lanterns, wooden pier silhouettes and fog drifting across dark water, painterly 2D animation aesthetic, vertical 9:16, no text"
+    },
+    {
+      "slug": "silk-road-courier-920ad",
+      "title": "What if you were born as a Silk Road Night Courier?",
+      "era": "920 AD • Samarkand",
+      "role": "Caravan Courier",
+      "setting": "western",
+      "mood": "gold",
+      "broll_prompt": "Warm sunset desert dunes along the ancient Silk Road with a lone lantern-lit caravan ridge silhouette against huge amber sun, flat painterly animated style, vertical 9:16, no text"
+    },
+    {
+      "slug": "edo-lantern-watchman-1720",
+      "title": "What if you were born as an Edo Night Watchman?",
+      "era": "1720 • Edo",
+      "role": "Fire Watchman",
+      "setting": "street",
+      "mood": "night",
+      "broll_prompt": "Quiet wooden Edo-era street at midnight lit by warm paper lanterns and moonlight, gentle floating embers, stylized 2D animated look, vertical 9:16, no text"
+    },
+    {
+      "slug": "skyscraper-riveter-1929",
+      "title": "What if you were born as a 1929 Skyscraper Riveter?",
+      "era": "1929 • New York",
+      "role": "Steel Beam Riveter",
+      "setting": "roof",
+      "mood": "dusk",
+      "broll_prompt": "High above 1920s city skyline at sunset, steel girder silhouette overlooking glowing warm city dusk haze, stylized 2D flat animated look, vertical 9:16, no text"
+    },
+    {
+      "slug": "medieval-lighthouse-keeper-1340",
+      "title": "What if you were born as a Medieval Beacon Keeper?",
+      "era": "1340 • North Sea",
+      "role": "Beacon Keeper",
+      "setting": "roof",
+      "mood": "night",
+      "broll_prompt": "Stormy dark coastal stone tower with glowing orange fire brazier beacon sweeping light over midnight waves, stylized 2D animation look, vertical 9:16, no text"
+    },
+    {
+      "slug": "pony-express-rider-1860",
+      "title": "What if you were born as a 1860 Frontier Mail Rider?",
+      "era": "1860 • Western Trail",
+      "role": "Express Rider",
+      "setting": "western",
+      "mood": "dusk",
+      "broll_prompt": "Dusty frontier canyon trail at fiery sunset with dust clouds rising behind galloping hoofprints, warm 2D cutout storybook aesthetic, vertical 9:16, no text"
+    },
+    {
+      "slug": "venetian-glassmaker-1580",
+      "title": "What if you were born as a Secret Venetian Glassmaker?",
+      "era": "1580 • Murano",
+      "role": "Glassblower Apprentice",
+      "setting": "apt",
+      "mood": "gold",
+      "broll_prompt": "Warm glowing furnace inside a historic Venetian island workshop with molten amber glass glowing against dark beams, stylized 2D animation, vertical 9:16, no text"
+    },
+    {
+      "slug": "ancient-egyptian-scribe-1350bc",
+      "title": "What if you were born as a Nile Royal Scribe?",
+      "era": "1350 BC • Thebes",
+      "role": "Temple Scribe",
+      "setting": "office",
+      "mood": "gold",
+      "broll_prompt": "Sunbeams slanting into sandstone temple courtyard overlooking the golden Nile at dusk, palm silhouettes, stylized 2D animation aesthetic, vertical 9:16, no text"
+    },
+    {
+      "slug": "klondike-prospector-1898",
+      "title": "What if you were born as an 1898 Gold Rush Miner?",
+      "era": "1898 • Yukon",
+      "role": "Creek Prospector",
+      "setting": "western",
+      "mood": "day",
+      "broll_prompt": "Snowy pine mountain pass and icy wooden sluice river glowing in crisp pale morning light, stylized 2D animation aesthetic, vertical 9:16, no text"
+    },
+    {
+      "slug": "1920s-jazz-trumpeter-1924",
+      "title": "What if you were born as a 1924 Basement Jazz Musician?",
+      "era": "1924 • Chicago",
+      "role": "Club Musician",
+      "setting": "stage",
+      "mood": "night",
+      "broll_prompt": "Smoky golden spotlight beam on a velvet-curtained jazz stage with brass trumpet glint in warm shadow, stylized 2D animation, vertical 9:16, no text"
+    },
+    {
+      "slug": "medieval-apothecary-1415",
+      "title": "What if you were born as a Medieval Town Apothecary?",
+      "era": "1415 • Prague",
+      "role": "Town Apothecary",
+      "setting": "apt",
+      "mood": "night",
+      "broll_prompt": "Candlelit wooden apothecary shelves lined with glowing colored glass bottles and dried herbs at night, stylized 2D animation, vertical 9:16, no text"
+    },
+    {
+      "slug": "tudor-ice-harvester-1840",
+      "title": "What if you were born as an 1840 Ice Harvester?",
+      "era": "1840 • New England",
+      "role": "Pond Ice Cutter",
+      "setting": "street",
+      "mood": "day",
+      "broll_prompt": "Frozen blue winter lake at sunrise with steam rising off cold water and snow-dusted pines, stylized 2D animation aesthetic, vertical 9:16, no text"
+    },
+    {
+      "slug": "tang-dynasty-tea-trader-780ad",
+      "title": "What if you were born as a Mountain Tea Porter?",
+      "era": "780 AD • Sichuan",
+      "role": "Mountain Tea Porter",
+      "setting": "western",
+      "mood": "dusk",
+      "broll_prompt": "Misty terraced green mountain cliffs at golden dusk with stone trail winding through clouds, stylized 2D animation, vertical 9:16, no text"
+    },
+    {
+      "slug": "london-lamplighter-1815",
+      "title": "What if you were born as an 1815 Street Lamplighter?",
+      "era": "1815 • London",
+      "role": "Gas Lamplighter",
+      "setting": "street",
+      "mood": "dusk",
+      "broll_prompt": "Twilight cobblestone alley as warm gas streetlamps flicker to life under purple dusk sky, stylized 2D animation, vertical 9:16, no text"
+    }
+  ]
+}

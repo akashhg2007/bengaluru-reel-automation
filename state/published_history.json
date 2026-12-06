@@ -1,0 +1,21 @@
+{
+  "published": [
+    {
+      "slug": "roman-street-baker-110ad",
+      "title": "What if you were born as a Roman Street Baker?",
+      "episode_dir": "output\\sample_roman_baker",
+      "published_at": "2026-12-06T22:40:31.153930",
+      "youtube": {
+        "status": "skipped",
+        "reason": "ENABLE_YOUTUBE=false"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123046327983880",
+        "media_id": "17924074494463428",
+        "permalink": "https://www.instagram.com/reel/DgnW4IvIvEk/",
+        "uploaded_at": "2026-12-06T17:10:31.137146+00:00"
+      }
+    }
+  ]
+}

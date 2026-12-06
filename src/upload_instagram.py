@@ -1,0 +1,276 @@
+"""Idempotent Instagram Reels uploader supporting both Facebook Login (resumable) and Instagram Login (video_url)."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import requests
+
+from config import load_env, load_json, sanitize_err, save_json
+
+
+def _raise_for_meta(resp: requests.Response, stage: str) -> None:
+    if not resp.ok:
+        raise RuntimeError(f"Instagram {stage} HTTP {resp.status_code}: {resp.text}")
+
+
+def _is_ig_login_token(token: str) -> bool:
+    return token.strip().startswith("IG")
+
+
+def _graph_base(token: str) -> str:
+    ver = os.environ.get("IG_GRAPH_VERSION", "v21.0").strip()
+    host = "graph.instagram.com" if _is_ig_login_token(token) else "graph.facebook.com"
+    return f"https://{host}/{ver}"
+
+
+def _require_ig_creds() -> tuple[str, str]:
+    load_env()
+    ig_user_id = os.environ.get("IG_USER_ID", "").strip()
+    token = os.environ.get("IG_ACCESS_TOKEN", "").strip()
+    if not token:
+        raise RuntimeError(
+            "Missing IG_ACCESS_TOKEN in config/secrets.env. "
+            "Run: uv run python src/auth_instagram.py --token <YOUR_TOKEN>"
+        )
+    if not ig_user_id and not _is_ig_login_token(token):
+        raise RuntimeError(
+            "Missing IG_USER_ID in config/secrets.env. "
+            "Run: uv run python src/auth_instagram.py --token <YOUR_TOKEN>"
+        )
+    return ig_user_id, token
+
+
+def check_ig_account() -> dict[str, Any]:
+    """Verify Instagram Graph API credentials for either Instagram Login or Facebook Login."""
+    ig_user_id, token = _require_ig_creds()
+    base = _graph_base(token)
+    if _is_ig_login_token(token):
+        resp = requests.get(
+            f"{base}/me",
+            params={"fields": "user_id,username,account_type", "access_token": token},
+            timeout=30,
+        )
+    else:
+        resp = requests.get(
+            f"{base}/{ig_user_id}",
+            params={"fields": "id,username", "access_token": token},
+            timeout=30,
+        )
+    resp.raise_for_status()
+    return resp.json()
+
+
+def _upload_temp_gcs(video_path: Path, bucket: str) -> tuple[str, str]:
+    """Upload reel.mp4 temporarily to a GCS bucket for Instagram Login video_url fetching."""
+    obj_name = f"ig-reels-tmp/{int(time.time())}_{video_path.name}"
+    gs_uri = f"gs://{bucket}/{obj_name}"
+    env = dict(os.environ, CLOUDSDK_METRICS_ENVIRONMENT="datacloud.antigravity")
+    subprocess.run(["gcloud", "storage", "cp", str(video_path), gs_uri], check=True, env=env)
+    signed = subprocess.run(
+        ["gcloud", "storage", "sign-url", gs_uri, "--duration=15m", "--http-verb=GET"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=env,
+    )
+    for line in signed.stdout.splitlines():
+        if "signed_url:" in line.lower():
+            return line.split(":", 1)[1].strip(), gs_uri
+    public_url = f"https://storage.googleapis.com/{bucket}/{obj_name}"
+    return public_url, gs_uri
+
+
+def _cleanup_temp_gcs(gs_uri: str | None) -> None:
+    if not gs_uri:
+        return
+    try:
+        env = dict(os.environ, CLOUDSDK_METRICS_ENVIRONMENT="datacloud.antigravity")
+        subprocess.run(["gcloud", "storage", "rm", gs_uri], check=False, env=env)
+    except Exception:
+        pass
+
+
+def upload_instagram_reel(
+    episode_dir: Path,
+    force: bool = False,
+    video_url: str = "",
+) -> dict[str, Any]:
+    """Upload episode_dir/reel.mp4 as an Instagram Reel and publish it."""
+    ig_user_id, token = _require_ig_creds()
+    if not ig_user_id and _is_ig_login_token(token):
+        ig_user_id = str(check_ig_account().get("user_id"))
+
+    receipt_path = episode_dir / "upload_receipt.json"
+    receipt = load_json(receipt_path, default={})
+    if not force and receipt.get("instagram", {}).get("status") == "uploaded":
+        return receipt["instagram"]
+
+    video_path = episode_dir / "reel.mp4"
+    story_path = episode_dir / "story.json"
+    if not video_path.exists():
+        raise FileNotFoundError(f"Video not found: {video_path}")
+    story = load_json(story_path)
+    caption = (story.get("caption") or story.get("title") or "").strip()[:2200]
+    share_to_feed = os.environ.get("IG_SHARE_TO_FEED", "true").strip().lower() in ("1", "true", "yes")
+
+    base = _graph_base(token)
+    temp_gs_uri: str | None = None
+
+    try:
+        if _is_ig_login_token(token):
+            public_url = video_url.strip() or os.environ.get("IG_PUBLIC_VIDEO_URL", "").strip()
+            gcs_bucket = os.environ.get("IG_GCS_BUCKET", "").strip()
+            if not public_url and gcs_bucket:
+                public_url, temp_gs_uri = _upload_temp_gcs(video_path, gcs_bucket)
+            if not public_url:
+                raise RuntimeError(
+                    "Instagram Login tokens (graph.instagram.com) require a public video_url "
+                    "(or set IG_GCS_BUCKET in config/secrets.env for automatic GCS signed URL hosting), "
+                    "whereas Facebook Login tokens (graph.facebook.com) upload local files directly."
+                )
+            init_resp = requests.post(
+                f"{base}/{ig_user_id}/media",
+                data={
+                    "media_type": "REELS",
+                    "video_url": public_url,
+                    "caption": caption,
+                    "share_to_feed": "true" if share_to_feed else "false",
+                    "access_token": token,
+                },
+                timeout=45,
+            )
+            init_resp.raise_for_status()
+            container_id = init_resp.json()["id"]
+        else:
+            # Facebook Login supports direct local binary Resumable Upload via rupload.facebook.com
+            init_resp = requests.post(
+                f"{base}/{ig_user_id}/media",
+                data={
+                    "media_type": "REELS",
+                    "upload_type": "resumable",
+                    "caption": caption,
+                    "share_to_feed": "true" if share_to_feed else "false",
+                    "access_token": token,
+                },
+                timeout=45,
+            )
+            _raise_for_meta(init_resp, "media_init")
+            init_data = init_resp.json()
+            container_id = init_data["id"]
+            upload_uri = init_data["uri"]
+
+            # Brief settle + retry loop for Meta container propagation on rupload.facebook.com
+            file_bytes = video_path.read_bytes()
+            time.sleep(1.5)
+            up_resp: requests.Response | None = None
+            for attempt in range(3):
+                up_resp = requests.post(
+                    upload_uri,
+                    headers={
+                        "Authorization": f"OAuth {token}",
+                        "offset": "0",
+                        "file_size": str(len(file_bytes)),
+                        "Content-Type": "application/octet-stream",
+                    },
+                    data=file_bytes,
+                    timeout=300,
+                )
+                if up_resp.ok:
+                    break
+                time.sleep(2 * (attempt + 1))
+            assert up_resp is not None
+            _raise_for_meta(up_resp, "rupload")
+
+        # Poll container until FINISHED
+        status_code = "IN_PROGRESS"
+        for _ in range(40):
+            st_resp = requests.get(
+                f"{base}/{container_id}",
+                params={"fields": "status_code,status", "access_token": token},
+                timeout=30,
+            )
+            _raise_for_meta(st_resp, "container_status")
+            st_json = st_resp.json()
+            status_code = st_json.get("status_code", "UNKNOWN")
+            if status_code == "FINISHED":
+                break
+            if status_code in ("ERROR", "EXPIRED"):
+                raise RuntimeError(f"Instagram container processing failed: {st_json}")
+            time.sleep(5)
+        else:
+            raise TimeoutError(
+                f"Timed out waiting for Instagram media container {container_id} (last={status_code})"
+            )
+
+        # Brief settle after FINISHED + retry on transient publish faults
+        time.sleep(3)
+        pub_resp: requests.Response | None = None
+        for attempt in range(3):
+            pub_resp = requests.post(
+                f"{base}/{ig_user_id}/media_publish",
+                data={"creation_id": container_id, "access_token": token},
+                timeout=45,
+            )
+            if pub_resp.ok:
+                break
+            time.sleep(5 * (attempt + 1))
+        assert pub_resp is not None
+        _raise_for_meta(pub_resp, "media_publish")
+        media_id = pub_resp.json()["id"]
+
+        permalink = None
+        try:
+            meta_resp = requests.get(
+                f"{base}/{media_id}",
+                params={"fields": "permalink", "access_token": token},
+                timeout=20,
+            )
+            if meta_resp.ok:
+                permalink = meta_resp.json().get("permalink")
+        except Exception:
+            pass
+
+        ig_result = {
+            "status": "uploaded",
+            "container_id": container_id,
+            "media_id": media_id,
+            "permalink": permalink,
+            "uploaded_at": datetime.now(timezone.utc).isoformat(),
+        }
+        receipt["instagram"] = ig_result
+        save_json(receipt_path, receipt)
+        return ig_result
+    finally:
+        _cleanup_temp_gcs(temp_gs_uri)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Upload reel.mp4 to Instagram Reels via Meta Graph API.")
+    parser.add_argument("episode_dir", nargs="?", type=Path, help="Episode directory containing reel.mp4")
+    parser.add_argument("--check", action="store_true", help="Verify Instagram credentials")
+    parser.add_argument("--force", action="store_true", help="Re-upload even if receipt exists")
+    parser.add_argument("--video-url", default="", help="Public video URL (optional for Instagram Login tokens)")
+    args = parser.parse_args()
+
+    try:
+        if args.check:
+            print(check_ig_account())
+            return
+        if not args.episode_dir:
+            parser.error("episode_dir is required unless --check is set.")
+        res = upload_instagram_reel(args.episode_dir, force=args.force, video_url=args.video_url)
+        print(res)
+    except Exception as e:
+        print(f"[Instagram Error] {sanitize_err(e)}")
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

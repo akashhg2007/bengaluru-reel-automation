@@ -1,0 +1,546 @@
+"""Render a 9:16 story.json reel (QC contact sheet or full MP4 with SFX + loudness mix)."""
+
+from __future__ import annotations
+
+import argparse
+import math
+import subprocess
+import sys
+import wave
+from pathlib import Path
+from typing import Any
+
+import cairo
+import numpy as np
+from PIL import Image, ImageDraw
+
+from config import load_json, probe_media, require_binary
+import vertical_engine as ve
+
+
+# ======================= PROCEDURAL SFX SYNTHESIS =======================
+# Matches growkaz-cutout-tales/scripts/sfx.py waveforms, driven dynamically by story.json
+SR = 44100
+
+
+def _env(n: int, a: float = 0.003, dec: float = 8.0) -> np.ndarray:
+    t = np.arange(n) / SR
+    return np.minimum(1.0, t / a) * np.exp(-t * dec)
+
+
+def _synth_sound(kind: str, rng: np.random.Generator) -> np.ndarray:
+    if kind == "pop":
+        n = int(0.12 * SR)
+        t = np.arange(n) / SR
+        f = 900 * np.exp(-t * 25) + 300
+        return 0.5 * np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(n, 0.002, 30)
+    if kind == "whoosh":
+        n = int(0.45 * SR)
+        x = rng.standard_normal(n)
+        t = np.arange(n) / SR
+        y = np.convolve(x, np.ones(30) / 30, "same")
+        e = np.sin(np.pi * t / 0.45) ** 2
+        return 0.35 * y * e / max(np.abs(y).max(), 1e-6)
+    if kind == "swish":
+        n = int(0.28 * SR)
+        x = rng.standard_normal(n)
+        y = x - np.convolve(x, np.ones(8) / 8, "same")
+        t = np.arange(n) / SR
+        return 0.14 * y * np.sin(np.pi * t / 0.28) ** 2
+    if kind == "thud":
+        n = int(0.35 * SR)
+        t = np.arange(n) / SR
+        f = 140 * np.exp(-t * 12) + 50
+        return 0.9 * np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(n, 0.001, 14) + 0.25 * rng.standard_normal(n) * _env(n, 0.001, 60)
+    if kind == "boom":
+        n = int(0.55 * SR)
+        t = np.arange(n) / SR
+        f = 90 * np.exp(-t * 5) + 40
+        return 0.7 * np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(n, 0.004, 6)
+    if kind == "tick":
+        n = int(0.03 * SR)
+        return 0.18 * rng.standard_normal(n) * _env(n, 0.0005, 180)
+    if kind == "tock":
+        n = int(0.08 * SR)
+        t = np.arange(n) / SR
+        return 0.4 * np.sin(2 * np.pi * 1200 * t) * _env(n, 0.001, 60)
+    if kind == "ding":
+        n = int(0.55 * SR)
+        t = np.arange(n) / SR
+        return 0.3 * (np.sin(2 * np.pi * 1320 * t) + 0.5 * np.sin(2 * np.pi * 1980 * t)) * _env(n, 0.002, 7)
+    if kind == "paper":
+        n = int(0.25 * SR)
+        x = rng.standard_normal(n)
+        y = x - np.convolve(x, np.ones(4) / 4, "same")
+        t = np.arange(n) / SR
+        return 0.2 * y * np.sin(np.pi * t / 0.25)
+    if kind == "coins":
+        out = np.zeros(int(1.0 * SR))
+        for k in range(10):
+            s = int(k * 0.08 * SR)
+            n = int(0.15 * SR)
+            t = np.arange(n) / SR
+            fr = rng.uniform(2500, 4200)
+            out[s : s + n] += 0.15 * np.sin(2 * np.pi * fr * t) * _env(n, 0.001, 30)
+        return out
+    return np.zeros(1)
+
+
+def _overlay_sfx_events(beat_t0: float, beat_dur: float, ov: dict[str, Any]) -> list[tuple[float, str]]:
+    """Map an overlay dict into timed SFX triggers."""
+    kind = ov.get("type", "")
+    t0 = float(ov.get("t0", 0.2))
+    events: list[tuple[float, str]] = []
+    map_simple = {
+        "tag": "pop",
+        "icon": "pop",
+        "rating": "ding",
+        "stamp": "thud",
+        "bigword": "boom",
+        "caption": "swish",
+        "card": "paper",
+        "counter": "coins",
+    }
+    if kind in map_simple:
+        events.append((beat_t0 + t0, map_simple[kind]))
+    elif kind == "speech":
+        events.append((beat_t0 + t0, "pop"))
+        txt = ov.get("text", "")
+        t1 = float(ov.get("t1", max(t0 + 1.2, beat_dur - 0.15)))
+        n = min(len(txt), 36)
+        d = min(1.1, max(0.3, (t1 - t0) * 0.4))
+        for j in range(0, n, 4):
+            events.append((beat_t0 + t0 + 0.08 + d * j / max(n, 1), "tick"))
+    elif kind == "qlist":
+        events.append((beat_t0 + t0, "paper"))
+        for item in ov.get("items", []):
+            it_t = float(item.get("t", t0 + 0.3))
+            mark = item.get("mark")
+            events.append((beat_t0 + it_t, "ding" if mark == "check" else "tock"))
+    return events
+
+
+def build_sfx_wav(beats: list[dict[str, Any]], total_dur: float, out_wav: Path) -> Path:
+    """Synthesize sfx.wav across all beat transitions and overlays."""
+    events: list[tuple[float, str]] = []
+    for idx, b in enumerate(beats):
+        if idx > 0:
+            events.append((max(0.0, b["t0"] - 0.14), "whoosh"))
+        dur = b["t1"] - b["t0"]
+        for ov in b.get("overlays", []):
+            events.extend(_overlay_sfx_events(b["t0"], dur, ov))
+
+    rng = np.random.default_rng(1)
+    track = np.zeros(int((total_dur + 0.8) * SR))
+    seen: set[tuple[float, str]] = set()
+    for ts, kind in sorted(events):
+        key = (round(ts, 2), kind)
+        if key in seen or ts < 0 or ts >= total_dur:
+            continue
+        seen.add(key)
+        s = _synth_sound(kind, rng)
+        i = int(ts * SR)
+        end = min(len(track), i + len(s))
+        track[i:end] += s[: end - i]
+
+    amb = np.convolve(rng.standard_normal(len(track)), np.ones(200) / 200, "same") * 0.018
+    track = np.clip(track + amb, -1.0, 1.0)
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(out_wav), "w") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes((track * 32767 * 0.9).astype(np.int16).tobytes())
+    return out_wav
+
+
+# ======================= B-ROLL FRAME LOADER =======================
+
+def _load_bg_image_surface(img_path: Path) -> tuple[cairo.ImageSurface, bytearray]:
+    """Load and center-crop any image to a 1080x1920 Cairo BGRA surface."""
+    im = Image.open(img_path).convert("RGBA")
+    src_w, src_h = im.size
+    scale = max(ve.W / src_w, ve.H / src_h)
+    nw, nh = max(ve.W, int(round(src_w * scale))), max(ve.H, int(round(src_h * scale)))
+    im = im.resize((nw, nh), Image.Resampling.LANCZOS)
+    left = (nw - ve.W) // 2
+    top = (nh - ve.H) // 2
+    im = im.crop((left, top, left + ve.W, top + ve.H))
+    r, g, b, a = im.split()
+    bgra = Image.merge("RGBA", (b, g, r, a))
+    buf = bytearray(bgra.tobytes())
+    surf = cairo.ImageSurface.create_for_data(buf, cairo.FORMAT_ARGB32, ve.W, ve.H, ve.W * 4)
+    return surf, buf
+
+
+def _load_broll_frames(video_path: Path, target_fps: int = ve.FPS) -> list[bytes]:
+    """Decode a 9:16 video clip via ffmpeg into raw BGRA bytes per frame (1080x1920)."""
+    ffmpeg = require_binary("ffmpeg")
+    vf = (
+        f"scale={ve.W}:{ve.H}:force_original_aspect_ratio=increase,"
+        f"crop={ve.W}:{ve.H},fps={target_fps},format=bgra"
+    )
+    proc = subprocess.run(
+        [ffmpeg, "-v", "error", "-i", str(video_path), "-vf", vf, "-f", "rawvideo", "-pix_fmt", "bgra", "-"],
+        capture_output=True,
+        check=True,
+    )
+    frame_bytes = ve.W * ve.H * 4
+    raw = proc.stdout
+    count = len(raw) // frame_bytes
+    return [raw[i * frame_bytes : (i + 1) * frame_bytes] for i in range(count)]
+
+
+# ======================= SHOT RENDERER =======================
+
+def _draw_overlay(
+    c: cairo.Context,
+    lt: float,
+    dur: float,
+    ov: dict[str, Any],
+    chars_by_id: dict[str, dict[str, Any]],
+) -> None:
+    kind = ov.get("type")
+    t0 = float(ov.get("t0", 0.2))
+    t1 = float(ov.get("t1", max(t0 + 1.0, dur - 0.15)))
+    x = float(ov.get("x", 540))
+    y = float(ov.get("y", 420))
+
+    if kind == "tag":
+        ve.v_tag(c, lt, t0, x, y, ov["title"], ov.get("sub"), float(ov.get("rot", -0.04)))
+    elif kind == "stamp":
+        col = tuple(ve.engine.hexc(ov["color"])) if isinstance(ov.get("color"), str) else (0.78, 0.15, 0.13, 1)
+        ve.v_stamp(c, lt, t0, x, y, ov["text"], float(ov.get("rot", 0.06)), col, int(ov.get("size", 32)))
+    elif kind == "caption":
+        ve.v_caption(c, lt, t0, t1, ov["text"], y=float(ov.get("y", 1320)), size=int(ov.get("size", 40)))
+    elif kind == "bigword":
+        col = tuple(ve.engine.hexc(ov["color"])[:3]) if isinstance(ov.get("color"), str) else (1, 1, 1)
+        ve.v_bigword(
+            c,
+            lt,
+            t0,
+            x,
+            y,
+            ov["text"],
+            size=int(ov.get("size", 66)),
+            col=col,
+            rot=float(ov.get("rot", -0.02)),
+            t1=ov.get("t1"),
+        )
+    elif kind == "rating":
+        ve.v_rating(c, lt, t0, x, y, ov["label"], int(ov.get("stars", 5)))
+    elif kind == "card":
+        ve.v_card(
+            c,
+            lt,
+            t0,
+            x,
+            y,
+            ov["title"],
+            ov.get("lines", []),
+            w=float(ov.get("w", 680)),
+            paper=bool(ov.get("paper", True)),
+            t1=ov.get("t1"),
+        )
+    elif kind == "qlist":
+        items = [(float(it.get("t", t0 + 0.3)), it["text"], it.get("mark")) for it in ov.get("items", [])]
+        ve.v_qlist(c, lt, x, y, ov["title"], items, w=float(ov.get("w", 700)), paper=bool(ov.get("paper", True)), t0=t0)
+    elif kind == "counter":
+        ve.v_counter(c, lt, t0, t1, x, y, float(ov.get("from", 0)), float(ov["to"]), ov.get("prefix", "$"))
+    elif kind == "icon":
+        ve.v_icon(c, lt, t0, x, y, ov["kind"], s=float(ov.get("scale", 1.0)), t1=ov.get("t1"))
+    elif kind == "speech":
+        char_id = ov.get("char") or next(iter(chars_by_id), None)
+        if char_id and char_id in chars_by_id:
+            ve.v_speech(
+                c,
+                lt,
+                chars_by_id[char_id],
+                t0,
+                t1,
+                ov["text"],
+                dx=float(ov.get("dx", 0)),
+                dy=float(ov.get("dy", -190)),
+                think=bool(ov.get("think", False)),
+                size=int(ov.get("size", 32)),
+            )
+
+
+def _prepare_beats(story: dict[str, Any], timing_data: list[list[dict[str, Any]]], episode_dir: Path) -> list[dict[str, Any]]:
+    """Combine story beats with aligned timing.json timestamps and optional B-roll frames."""
+    aligned = timing_data[0]
+    raw_beats = story["beats"]
+    if len(aligned) != len(raw_beats):
+        raise ValueError(f"Timing beat count ({len(aligned)}) != story beat count ({len(raw_beats)})")
+
+    beats: list[dict[str, Any]] = []
+    for i, (b_spec, t_seg) in enumerate(zip(raw_beats, aligned)):
+        b = dict(b_spec)
+        b["t0"] = 0.0 if i == 0 else float(t_seg["t0"])
+        b["t1"] = float(t_seg["t1"])
+        b["chars_resolved"] = [
+            ve.C(
+                n=ch["name"],
+                x=float(ch.get("x", 520)),
+                s=float(ch.get("scale", 1.48)),
+                pose=ch.get("pose", "idle"),
+                expr=ch.get("expr", "neutral"),
+                flip=bool(ch.get("flip", False)),
+                g=[tuple(item) for item in ch.get("gestures", [])],
+                e=[tuple(item) for item in ch.get("expressions", [])],
+                talk=[tuple(item) for item in ch.get("talk", [])],
+                y=float(ch.get("y", ve.FEET)),
+                sil=bool(ch.get("sil", False)),
+            )
+            for ch in b.get("chars", [])
+        ]
+        b["chars_by_id"] = {ch["n"]: ch for ch in b["chars_resolved"]}
+        broll_rel = b.get("broll_video")
+        b["broll_frames"] = None
+        if broll_rel:
+            broll_path = Path(broll_rel) if Path(broll_rel).is_absolute() else (episode_dir / broll_rel)
+            if broll_path.exists():
+                b["broll_frames"] = _load_broll_frames(broll_path)
+        bg_img_rel = b.get("bg_image")
+        b["bg_image_data"] = None
+        if bg_img_rel:
+            bg_img_path = Path(bg_img_rel) if Path(bg_img_rel).is_absolute() else (episode_dir / bg_img_rel)
+            if bg_img_path.exists():
+                b["bg_image_data"] = _load_bg_image_surface(bg_img_path)
+        beats.append(b)
+    return beats
+
+
+def _render_frame(beats: list[dict[str, Any]], total_dur: float, t: float) -> cairo.ImageSurface:
+    """Render one 1080x1920 frame at global time t."""
+    b = next((x for x in beats if x["t0"] <= t < x["t1"]), beats[-1])
+    lt = max(0.0, t - b["t0"])
+    dur = max(0.1, b["t1"] - b["t0"])
+
+    surf = cairo.ImageSurface(cairo.FORMAT_RGB24, ve.W, ve.H)
+    c = cairo.Context(surf)
+
+    # Optional Gemini Omni 1.2 Flash 9:16 B-roll background
+    broll_frames = b.get("broll_frames")
+    if broll_frames:
+        idx = min(len(broll_frames) - 1, int(lt * ve.FPS) % len(broll_frames))
+        bg_buf = bytearray(broll_frames[idx])
+        bg_surf = cairo.ImageSurface.create_for_data(
+            bg_buf, cairo.FORMAT_ARGB32, ve.W, ve.H, ve.W * 4
+        )
+        c.set_source_surface(bg_surf, 0, 0)
+        c.paint()
+        # Subtle scrim so GrowKaz overlays stay legible over AI B-roll
+        c.set_source_rgba(0.06, 0.04, 0.09, 0.24)
+        c.paint()
+    else:
+        z0, z1 = b.get("zoom", [1.0, 1.12])
+        z = ve.engine.lerp(float(z0), float(z1), ve.engine.ease(lt / dur))
+        fx, fy = b.get("focus", [ve.W * 0.5, ve.H * 0.52])
+
+        def cam(depth: float) -> None:
+            zz = 1.0 + (z - 1.0) * depth
+            c.translate(fx, fy)
+            c.scale(zz, zz)
+            c.translate(-fx - lt * 5.0 * depth, -fy)
+
+        bg_img_data = b.get("bg_image_data")
+        if bg_img_data:
+            c.save()
+            cam(0.7)
+            c.set_source_surface(bg_img_data[0], 0, 0)
+            c.paint()
+            c.restore()
+            c.set_source_rgba(0.06, 0.04, 0.09, 0.22)
+            c.paint()
+        else:
+            bg_name = b.get("bg", "street")
+            bg_fn = ve.VSETS.get(bg_name, ve.vset_street)
+            bg_args = dict(b.get("bg_args", {}))
+            if bg_name not in ("stage", "night", "plain") and "mood" not in bg_args:
+                bg_args["mood"] = b.get("mood", "dusk")
+
+            c.save()
+            cam(0.6)
+            bg_fn(c, t, **bg_args)
+            c.restore()
+
+        c.save()
+        cam(1.0)
+        for i, ch in enumerate(b["chars_resolved"]):
+            ve.draw_char_v(c, ch, t, lt, i + int(ch["x"]))
+        c.restore()
+
+        mood_key = b.get("mood", b.get("bg_args", {}).get("mood", "dusk"))
+        mood_cfg = ve.engine.MOODS.get(mood_key, ve.engine.MOODS["dusk"])
+        ve.engine.dust(c, t, mood_cfg["dust"])
+
+    ve.engine.vignette(c, 0.55)
+
+    # Overlays (kept in safe screen-space or gently parallaxed)
+    if b.get("overlays"):
+        c.save()
+        for ov in b["overlays"]:
+            _draw_overlay(c, lt, dur, ov, b["chars_by_id"])
+        c.restore()
+
+    # Shot transitions + global fade in/out
+    fade = 0.0
+    if b is not beats[0]:
+        fade = max(fade, 1.0 - ve.engine.ease(lt / 0.25))
+    if b is not beats[-1]:
+        fade = max(fade, ve.engine.ease((lt - (dur - 0.20)) / 0.20))
+    fade = max(fade, 1.0 - ve.engine.ease(t / 0.45), ve.engine.ease((t - (total_dur - 0.6)) / 0.6))
+    if fade > 0:
+        alpha = fade * 0.9 if 0.45 < t < total_dur - 0.6 else fade
+        c.set_source_rgba(0, 0, 0, alpha)
+        c.paint()
+
+    return surf
+
+
+def render_qc_sheet(episode_dir: Path, story_path: Path, timing_path: Path) -> Path:
+    """Render a 540x960-per-tile QC contact sheet across all shots."""
+    story = load_json(story_path)
+    ve.register_cast(story.get("cast"))
+    timing_data = load_json(timing_path)
+    beats = _prepare_beats(story, timing_data, episode_dir)
+    total_dur = beats[-1]["t1"]
+
+    tile_w, tile_h = 540, 960
+    cols = min(3, max(1, len(beats)))
+    rows = math.ceil(len(beats) / cols)
+    sheet = Image.new("RGB", (cols * tile_w, rows * tile_h), (18, 18, 22))
+    draw = ImageDraw.Draw(sheet)
+
+    tmp_png = episode_dir / "_qc_tmp.png"
+    for idx, b in enumerate(beats):
+        sample_t = b["t0"] + (b["t1"] - b["t0"]) * 0.72
+        surf = _render_frame(beats, total_dur, sample_t)
+        surf.write_to_png(str(tmp_png))
+        im = Image.open(tmp_png).resize((tile_w, tile_h), Image.Resampling.LANCZOS)
+        ox = (idx % cols) * tile_w
+        oy = (idx // cols) * tile_h
+        sheet.paste(im, (ox, oy))
+        draw.rectangle([ox + 10, oy + 10, ox + 260, oy + 44], fill=(0, 0, 0))
+        draw.text((ox + 18, oy + 18), f"Shot {idx + 1} ({b['t0']:.1f}s-{b['t1']:.1f}s)", fill=(255, 220, 110))
+
+    if tmp_png.exists():
+        tmp_png.unlink()
+
+    qc_path = episode_dir / "qc.png"
+    sheet.save(qc_path, optimize=True)
+    return qc_path
+
+
+def render_full_reel(episode_dir: Path, story_path: Path, timing_path: Path, voice_mp3: Path) -> dict[str, Any]:
+    """Render 1080x1920 video, generate SFX, mix audio with loudnorm=-14, and probe output."""
+    ffmpeg = require_binary("ffmpeg")
+    story = load_json(story_path)
+    ve.register_cast(story.get("cast"))
+    timing_data = load_json(timing_path)
+    beats = _prepare_beats(story, timing_data, episode_dir)
+    total_dur = beats[-1]["t1"]
+
+    raw_video = episode_dir / "_video_raw.mp4"
+    sfx_wav = episode_dir / "sfx.wav"
+    final_mp4 = episode_dir / "reel.mp4"
+
+    cmd_vid = [
+        ffmpeg,
+        "-y",
+        "-v",
+        "error",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "bgra",
+        "-s",
+        f"{ve.W}x{ve.H}",
+        "-r",
+        str(ve.FPS),
+        "-i",
+        "-",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "18",
+        "-pix_fmt",
+        "yuv420p",
+        str(raw_video),
+    ]
+    proc = subprocess.Popen(cmd_vid, stdin=subprocess.PIPE)
+    assert proc.stdin is not None
+    n_frames = max(1, int(math.ceil(total_dur * ve.FPS)))
+    for frame_idx in range(n_frames):
+        surf = _render_frame(beats, total_dur, frame_idx / ve.FPS)
+        proc.stdin.write(bytes(surf.get_data()))
+    proc.stdin.close()
+    rc = proc.wait()
+    if rc != 0:
+        raise RuntimeError(f"ffmpeg raw video render failed with code {rc}")
+
+    build_sfx_wav(beats, total_dur, sfx_wav)
+
+    # Mix voice + ducked SFX (0.45) + EBU R128 loudness normalization (-14 LUFS)
+    cmd_mix = [
+        ffmpeg,
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        str(raw_video),
+        "-i",
+        str(voice_mp3),
+        "-i",
+        str(sfx_wav),
+        "-filter_complex",
+        "[2:a]volume=0.45[sfx];[1:a][sfx]amix=inputs=2:duration=first:dropout_transition=2,loudnorm=I=-14:TP=-1.5:LRA=11[aout]",
+        "-map",
+        "0:v:0",
+        "-map",
+        "[aout]",
+        "-c:v",
+        "copy",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-ar",
+        "48000",
+        "-movflags",
+        "+faststart",
+        "-shortest",
+        str(final_mp4),
+    ]
+    subprocess.run(cmd_mix, check=True)
+    if raw_video.exists():
+        raw_video.unlink()
+
+    metrics = probe_media(final_mp4)
+    return {"reel_mp4": str(final_mp4), "sfx_wav": str(sfx_wav), "metrics": metrics}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Render 9:16 GrowKaz reel from story.json.")
+    parser.add_argument("episode_dir", type=Path, help="Episode directory containing story.json")
+    parser.add_argument("--mode", choices=["qc", "full"], required=True)
+    args = parser.parse_args()
+
+    ep = args.episode_dir
+    story_path = ep / "story.json"
+    timing_path = ep / "timing.json"
+    voice_mp3 = ep / "voice.mp3"
+
+    if args.mode == "qc":
+        qc_path = render_qc_sheet(ep, story_path, timing_path)
+        print(f"QC sheet rendered: {qc_path}")
+    else:
+        res = render_full_reel(ep, story_path, timing_path, voice_mp3)
+        print(res)
+
+
+if __name__ == "__main__":
+    main()
