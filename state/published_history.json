@@ -103,6 +103,30 @@
         "thumb_offset_ms": 3336,
         "uploaded_at": "2026-12-07T03:49:21.476476+00:00"
       }
+    },
+    {
+      "slug": "overnight-rains-waterlog-bengaluru-roads-disrupt-mor",
+      "title": "Overnight Rains Waterlog Bengaluru Roads",
+      "news_headline": "Overnight rains waterlog Bengaluru roads, disrupt morning traffic",
+      "news_source": "DD News",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-07_noon_overnight-rains-waterlog-bengaluru-r",
+      "published_at": "2026-12-07T06:33:39.368975",
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "O378l49Xz_E",
+        "url": "https://www.youtube.com/shorts/O378l49Xz_E",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-07T06:33:02.372215+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123132763983880",
+        "media_id": "18351637468251329",
+        "permalink": "https://www.instagram.com/reel/Dgoy1KBScLJ/",
+        "thumb_offset_ms": 3942,
+        "uploaded_at": "2026-12-07T06:33:39.365221+00:00"
+      }
     }
   ]
 }
