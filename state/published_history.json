@@ -151,6 +151,38 @@
         "thumb_offset_ms": 2500,
         "uploaded_at": "2026-12-07T11:43:00.353338+00:00"
       }
+    },
+    {
+      "slug": "how-bengaluru-metro-s-pink-line-will-transform-your-",
+      "title": "Pink Line Metro Trial Run Begins in Bengaluru",
+      "news_headline": "How Bengaluru Metro’s Pink Line will transform your commute in 2027",
+      "news_source": "The Indian Express",
+      "episode_dir": "output\\2026-12-07_evening_how-bengaluru-metro-s-pink-line-will",
+      "published_at": "2026-12-07T18:45:24.929452",
+      "director_style": "vector_open_photo_midmap",
+      "map_style": "street",
+      "palette_id": "indigo",
+      "cast_preset": "arjun_nisha",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Mercedes-Whitefield-1.jpg/1280px-Mercedes-Whitefield-1.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/da/The-Den-Bangalore.jpg/1280px-The-Den-Bangalore.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "DspNSp-0wcU",
+        "url": "https://www.youtube.com/shorts/DspNSp-0wcU",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-07T13:14:32.958323+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123186805983880",
+        "media_id": "17918045133589211",
+        "permalink": "https://www.instagram.com/reel/DgpgzJ-hhWQ/",
+        "thumb_offset_ms": 5238,
+        "uploaded_at": "2026-12-07T13:15:24.915856+00:00"
+      }
     }
   ]
 }
