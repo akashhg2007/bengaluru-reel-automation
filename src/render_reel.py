@@ -495,12 +495,14 @@ def _render_frame(
             bg_credit = str(b.get("bg_credit", "")).strip()
             if bg_credit:
                 cred_y = 1436 if b["chars_resolved"] else 1468
+                cred_w = min(520, len(bg_credit) * 11 + 36)
+                cred_x = (ve.W - cred_w) / 2 if len(b["chars_resolved"]) >= 2 else 92
                 c.save()
-                ve.engine.rrect(c, 92, cred_y, min(520, len(bg_credit) * 11 + 36), 30, 9)
+                ve.engine.rrect(c, cred_x, cred_y, cred_w, 30, 9)
                 c.set_source_rgba(0.04, 0.06, 0.10, 0.70)
                 c.fill()
                 ve.engine.font(c, 16, False)
-                c.move_to(108, cred_y + 21)
+                c.move_to(cred_x + 16, cred_y + 21)
                 c.set_source_rgba(0.84, 0.88, 0.94, 0.90)
                 c.show_text(bg_credit[:42])
                 c.restore()

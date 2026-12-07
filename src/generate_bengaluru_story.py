@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import email.utils
 import html
 import json
 import os
 import re
+import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
@@ -18,13 +20,19 @@ import requests
 from config import OUTPUT_DIR, STATE_DIR, load_env, load_json, sanitize_err, save_json
 from fetch_media import enrich_episode_media
 
+IST = timezone(timedelta(hours=5, minutes=30))
 HISTORY_PATH = STATE_DIR / "published_history.json"
 
 RSS_QUERIES = {
-    "env": "Bengaluru (environment OR lake OR tree OR park OR weather OR rainfall OR AQI OR green OR water OR solar) when:2d",
-    "eco": "Bengaluru (weather OR climate OR biodiversity OR clean OR EV OR bus OR lake OR sustainability OR green) when:3d",
-    "civic": "Bengaluru (Namma Metro OR civic OR BBMP OR traffic OR park OR green OR electric OR infrastructure) when:2d",
+    "env": "Bengaluru (environment OR lake OR tree OR park OR weather OR rainfall OR AQI OR green OR water OR flood OR solar) when:1d",
+    "eco": "Bengaluru (Namma Metro OR climate OR biodiversity OR EV OR BMTC OR electric bus OR lake OR pollution OR Cubbon OR Lalbagh) when:1d",
+    "civic": "Bengaluru (Namma Metro OR BMRCL OR BBMP OR traffic OR ORR OR flyover OR waterlogging OR metro line OR civic) when:1d",
 }
+
+DIRECT_CITY_FEEDS = [
+    ("env", "The Hindu", "https://www.thehindu.com/news/cities/bangalore/feeder/default.rss"),
+    ("civic", "Times of India", "https://timesofindia.indiatimes.com/rssfeeds/-2128833038.cms"),
+]
 
 VALID_BGS = {
     "bengaluru_park",
@@ -64,6 +72,7 @@ VALID_ICONS = {
 TEXT_MODEL_CHAIN = [
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
+    "gemini-3.8-flash",
     "gemini-4-hydrogen",
     "gemini-3.5-flash",
 ]
@@ -88,7 +97,10 @@ def _slugify(text: str) -> str:
 
 
 def _token_set(text: str) -> set[str]:
-    stop = {"bengaluru", "bangalore", "the", "and", "for", "with", "from", "that", "this", "into", "over", "near", "amid"}
+    stop = {
+        "bengaluru", "bangalore", "the", "and", "for", "with", "from", "that", "this",
+        "into", "over", "near", "amid", "how", "will", "your", "line", "city", "today", "news",
+    }
     words = set(re.findall(r"[a-z0-9]{3,}", text.lower()))
     return words - stop
 
@@ -107,8 +119,181 @@ def _is_duplicate_news(title: str, slug: str, history_items: list[dict[str, Any]
     return False
 
 
-def fetch_bengaluru_news(slot: str = "morning") -> list[dict[str, str]]:
-    """Fetch fresh Bengaluru news items from Google News RSS prioritizing environment/civic updates."""
+def _parse_pub_age_hours(pub_date: str) -> float:
+    """Parse RFC-2822 or ISO-8601 pubDate and return age in hours (>= 0.0), else 999.0."""
+    raw = (pub_date or "").strip()
+    if not raw:
+        return 999.0
+    dt: datetime | None = None
+    try:
+        dt = email.utils.parsedate_to_datetime(raw)
+    except Exception:
+        try:
+            dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except Exception:
+            dt = None
+    if dt is None:
+        return 999.0
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    age = (datetime.now(timezone.utc) - dt.astimezone(timezone.utc)).total_seconds() / 3600.0
+    return max(0.0, round(age, 2))
+
+
+def _format_freshness_label(age_hours: float) -> str:
+    if age_hours < 1.5:
+        return "Just broke (~1 hour ago)"
+    if age_hours < 24.0:
+        return f"Published {max(1, int(round(age_hours)))} hours ago (today)"
+    if age_hours < 36.0:
+        return f"Published ~{int(round(age_hours))} hours ago"
+    return "Recent Bengaluru update"
+
+
+def _is_low_signal_or_offcity(headline: str) -> bool:
+    hl = headline.lower()
+    bengaluru_anchors = (
+        "bengaluru", "bangalore", "cubbon", "lalbagh", "namma metro", "bmrcl", "bmtc",
+        "bbmp", "bwssb", "whitefield", "hebbal", "silk board", "indiranagar", "koramangala",
+        "jayanagar", "yelahanka", "electronic city", "marathahalli", "bellandur", "varthur",
+        "kempegowda", "vidhana soudha", "orr", "outer ring road", "mg road", "ulsoor",
+    )
+    offcity = (
+        "dakshina kannada", "mangaluru", "udupi", "mysuru", "hubballi", "dharwad",
+        "belagavi", "kalaburagi", "shivamogga", "ballari", "tumakuru", "vijayapura",
+    )
+    if any(c in hl for c in offcity) and not any(a in hl for a in bengaluru_anchors):
+        return True
+    spam_or_blotter = ("horoscope", "astrology", "zodiac", "sponsored", "discount code")
+    return any(s in hl for s in spam_or_blotter)
+
+
+def _score_news_candidate(item: dict[str, Any], slot: str) -> float:
+    """Rank candidates by live freshness, city-wide Bengaluru importance, and concrete specificity."""
+    hl = item["headline"].lower()
+    desc = item.get("summary", "").lower()
+    age_h = float(item.get("age_hours", 999.0))
+
+    # Strict freshness weighting
+    if age_h <= 3.0:
+        score = 54.0
+    elif age_h <= 8.0:
+        score = 42.0
+    elif age_h <= 14.0:
+        score = 30.0
+    elif age_h <= 24.0:
+        score = 18.0
+    elif age_h <= 36.0:
+        score = 6.0
+    else:
+        score = -45.0
+
+    # Broad civic/environment/metro hooks drive high Reels retention & shares
+    viral_topics = (
+        "metro", "pink line", "yellow line", "red line", "blue line", "bmrcl", "bmtc",
+        "rain", "waterlog", "flood", "imd", "weather", "traffic", "orr", "flyover",
+        "tunnel", "lake", "cubbon", "lalbagh", "tree", "green", "park", "water",
+        "cauvery", "kaveri", "bwssb", "bbmp", "aqi", "pollution", "ev", "electric bus",
+        "solar", "heritage", "airport", "fine", "ban", "silk board", "hebbal", "whitefield",
+    )
+    topic_hits = sum(1 for kw in viral_topics if kw in hl)
+    score += min(48.0, topic_hits * 12.0)
+
+    if any(k in hl for k in ("bengaluru", "bangalore")):
+        score += 10.0
+    if re.search(r"(\d|rs\.?|rupees|crore|lakh|km|%)", hl):
+        score += 12.0
+    if len(desc) > len(hl) + 25:
+        score += 10.0
+
+    slot_pref = {"morning": "env", "noon": "eco", "evening": "civic"}.get(slot, "env")
+    if item.get("category") == slot_pref:
+        score += 6.0
+
+    narrow_noise = ("arrested", "holiday membership", "cheated", "custody", "posh act", "remand", "suicide", "murder", "murdered")
+    if any(n in hl for n in narrow_noise):
+        score -= 26.0
+    return score
+
+
+def _clean_article_snippet(raw_html: str) -> str:
+    """Extract meta description + clean opening body sentences from direct news pages."""
+    pieces: list[str] = []
+    for pat in (
+        r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+property=["\']og:description["\'][^>]+content=["\']([^"\']+)["\']',
+    ):
+        m = re.search(pat, raw_html, re.I)
+        if m:
+            txt = re.sub(r"\s+", " ", html.unescape(m.group(1))).strip()
+            if len(txt) >= 35 and txt not in pieces:
+                pieces.append(txt)
+    for p_txt in re.findall(r"<p[^>]*>(.*?)</p>", raw_html, re.I | re.S)[:8]:
+        clean = re.sub(r"<[^>]+>", " ", html.unescape(p_txt))
+        clean = re.sub(r"\s+", " ", clean).strip()
+        if len(clean) >= 55 and not any(
+            bad in clean.lower()
+            for bad in (
+                "also read", "read more", "published -", "follow us", "subscribed with",
+                "account subscription", "unlock these", "logout and login", "already a subscriber",
+            )
+        ):
+            if clean not in pieces and not any(clean[:40] in prev for prev in pieces):
+                pieces.append(clean)
+            if sum(len(x) for x in pieces) >= 520:
+                break
+    return " ".join(pieces)[:650].strip()
+
+
+def _enrich_article_context(winner: dict[str, Any], candidates: list[dict[str, Any]]) -> dict[str, Any]:
+    """Attach free factual article context + sibling outlet coverage for maximum accuracy."""
+    enriched = dict(winner)
+    enriched["freshness_label"] = _format_freshness_label(float(winner.get("age_hours", 999.0)))
+    link = winner.get("link", "")
+    extra = ""
+    if link and "news.google.com" not in link:
+        try:
+            r = requests.get(link, timeout=6, headers={"User-Agent": "Mozilla/5.0"})
+            if r.ok:
+                extra = _clean_article_snippet(r.text)
+        except Exception:
+            extra = ""
+
+    win_tokens = _token_set(winner["headline"])
+    related: list[str] = []
+    sibling_links: list[str] = []
+    for c in candidates:
+        if c["slug"] == winner["slug"]:
+            continue
+        ctok = _token_set(c["headline"])
+        if win_tokens and ctok:
+            ov = len(win_tokens & ctok) / max(1, min(len(win_tokens), len(ctok)))
+            if ov >= 0.36:
+                related.append(f"- {c['headline']} ({c['source']})")
+                if c.get("link") and "news.google.com" not in c["link"]:
+                    sibling_links.append(c["link"])
+                if len(related) >= 2:
+                    break
+
+    if (not extra or len(extra) <= len(winner["headline"]) + 24) and sibling_links:
+        for slink in sibling_links[:1]:
+            try:
+                r = requests.get(slink, timeout=6, headers={"User-Agent": "Mozilla/5.0"})
+                if r.ok:
+                    sib_extra = _clean_article_snippet(r.text)
+                    if sib_extra:
+                        extra = sib_extra
+                        break
+            except Exception:
+                pass
+
+    enriched["context_detail"] = extra or winner.get("summary") or winner["headline"]
+    enriched["related_angles"] = related
+    return enriched
+
+
+def fetch_bengaluru_news(slot: str = "morning", max_age_hours: float = 36.0) -> list[dict[str, Any]]:
+    """Fetch fresh Bengaluru news items from Google News RSS + local Bengaluru RSS feeds."""
     order_map = {
         "morning": ["env", "eco", "civic"],
         "noon": ["eco", "civic", "env"],
@@ -116,21 +301,26 @@ def fetch_bengaluru_news(slot: str = "morning") -> list[dict[str, str]]:
     }
     order = order_map.get(slot, ["env", "eco", "civic"])
     seen_titles: set[str] = set()
-    items: list[dict[str, str]] = []
+    items: list[dict[str, Any]] = []
+    headers = {"User-Agent": "Mozilla/5.0"}
 
-    for cat in order:
-        q = urllib.parse.quote(RSS_QUERIES[cat])
-        url = f"https://news.google.com/rss/search?q={q}&hl=en-IN&gl=IN&ceid=IN:en"
+    def _ingest_rss(xml_bytes: bytes, cat: str, default_src: str | None = None, from_gnews: bool = True) -> None:
         try:
-            resp = requests.get(url, timeout=15)
-            resp.raise_for_status()
-            root = ET.fromstring(resp.content)
+            root = ET.fromstring(xml_bytes)
         except Exception:
-            continue
-
-        for node in root.findall(".//item")[:10]:
-            headline, source = _clean_headline(node.findtext("title", ""))
-            if not headline or headline.lower() in seen_titles:
+            return
+        for node in root.findall(".//item")[:14]:
+            raw_title = node.findtext("title", "")
+            if from_gnews:
+                headline, source = _clean_headline(raw_title)
+            else:
+                headline = html.unescape(re.sub(r"\s+", " ", raw_title or "").strip())
+                source = default_src or "Bengaluru News"
+            if not headline or headline.lower() in seen_titles or _is_low_signal_or_offcity(headline):
+                continue
+            pub_raw = (node.findtext("pubDate") or "").strip()
+            age_h = _parse_pub_age_hours(pub_raw)
+            if age_h > max_age_hours:
                 continue
             seen_titles.add(headline.lower())
             items.append(
@@ -139,26 +329,49 @@ def fetch_bengaluru_news(slot: str = "morning") -> list[dict[str, str]]:
                     "headline": headline,
                     "source": source,
                     "summary": _clean_desc(node.findtext("description", "")),
-                    "pub_date": (node.findtext("pubDate") or "").strip(),
+                    "pub_date": pub_raw,
+                    "age_hours": age_h,
                     "link": (node.findtext("link") or "").strip(),
                     "slug": _slugify(headline),
                 }
             )
+
+    for cat in order:
+        q = urllib.parse.quote(RSS_QUERIES[cat])
+        url = f"https://news.google.com/rss/search?q={q}&hl=en-IN&gl=IN&ceid=IN:en"
+        try:
+            resp = requests.get(url, timeout=14, headers=headers)
+            if resp.ok:
+                _ingest_rss(resp.content, cat=cat, from_gnews=True)
+        except Exception:
+            continue
+
+    for cat, src_name, feed_url in DIRECT_CITY_FEEDS:
+        try:
+            resp = requests.get(feed_url, timeout=10, headers=headers)
+            if resp.ok:
+                _ingest_rss(resp.content, cat=cat, default_src=src_name, from_gnews=False)
+        except Exception:
+            continue
+
+    items.sort(key=lambda it: _score_news_candidate(it, slot=slot), reverse=True)
     return items
 
 
-def pick_fresh_bengaluru_news(slot: str = "morning") -> dict[str, str]:
-    """Select the freshest unused Bengaluru news story against state/published_history.json."""
+def pick_fresh_bengaluru_news(slot: str = "morning") -> dict[str, Any]:
+    """Select the freshest, highest-impact unused Bengaluru story against published_history.json."""
     history = load_json(HISTORY_PATH, default={"published": []}).get("published", [])
-    candidates = fetch_bengaluru_news(slot=slot)
+    candidates = fetch_bengaluru_news(slot=slot, max_age_hours=36.0)
+    if not candidates:
+        candidates = fetch_bengaluru_news(slot=slot, max_age_hours=72.0)
+
     for item in candidates:
         if not _is_duplicate_news(item["headline"], item["slug"], history):
-            return item
+            return _enrich_article_context(item, candidates)
     if candidates:
-        # Append date+slot to slug if all headlines are repeats on a quiet day
         fallback = dict(candidates[0])
-        fallback["slug"] = f"{fallback['slug'][:38]}-{datetime.now().strftime('%m%d')}-{slot}"
-        return fallback
+        fallback["slug"] = f"{fallback['slug'][:38]}-{datetime.now(IST).strftime('%m%d')}-{slot}"
+        return _enrich_article_context(fallback, candidates)
     raise RuntimeError("Could not fetch any Bengaluru news items from RSS.")
 
 
@@ -175,94 +388,110 @@ def _extract_json_block(text: str) -> dict[str, Any]:
     return json.loads(raw)
 
 
-def _call_gemini_for_story(news_item: dict[str, str], slot: str) -> dict[str, Any] | None:
-    """Ask Gemini text model chain to turn the verified Bengaluru headline into a 5-beat story.json."""
+def _call_gemini_for_story(news_item: dict[str, Any], slot: str) -> dict[str, Any] | None:
+    """Ask Gemini text model chain to turn verified breaking Bengaluru news into a Stop-Stack 5-beat story.json."""
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
         return None
 
-    today_label = datetime.now().strftime("%b %d, %Y")
-    prompt = f"""You are a viral short-form storyteller creating a 9:16 animated cutout Reel for @bengalurustoriess about today's real Bengaluru news & environment update.
+    now_ist = datetime.now(IST)
+    today_label = now_ist.strftime("%b %d, %Y")
+    now_clock = now_ist.strftime("%A, %b %d, %Y · %I:%M %p IST")
+    related_block = "\n".join(news_item.get("related_angles") or []) or "None"
+    prompt = f"""You are the head short-form scriptwriter for @bengalurustoriess creating a high-retention 9:16 animated Reel / YouTube Short about a breaking Bengaluru update RIGHT NOW.
 
-VERIFIED NEWS ITEM ({today_label}):
+CURRENT TIMESTAMP: {now_clock}
+VERIFIED BREAKING BENGALURU STORY:
+- Freshness: {news_item.get('freshness_label', today_label)}
 - Headline: {news_item['headline']}
-- Source: {news_item['source']}
-- Context: {news_item['summary']}
-- Category: {news_item['category']}
-- Daily Slot: {slot}
+- Primary Source: {news_item['source']}
+- RSS Summary: {news_item['summary']}
+- Extra Article Context: {news_item.get('context_detail', news_item['summary'])}
+- Related Coverage:
+{related_block}
+- Category: {news_item['category']} | Slot: {slot}
 
-CRITICAL ACCURACY RULE:
-- Base EVERY fact strictly on the headline/context above. Do NOT invent unverified numbers, dates, or statistics. If exact numeric stats exist in the headline, showcase them with "gauge" or "counter"; otherwise use qualitative status or verified figures only.
-- Keep narration crisp, engaging, and conversational (5 beats total, 10 to 16 words per beat, ~30 to 40 seconds total).
-- Connect the news to everyday life or Bengaluru's environment/future ("What does this mean for Namma Bengaluru?").
+VIRAL 2026 REELS & SHORTS RULES (CRITICAL FOR RETENTION):
+1. STOP-STACK FIRST 3 SECONDS (Beat 1):
+   - NEVER open with boring TV-announcer filler ("Here is a big update...", "Have you heard...", "In this video...", "Welcome back", "Reports say...").
+   - Beat 1 MUST stack: (a) a razor-specific "tag" title (2-4 words e.g. "PINK LINE BY 2027", "ROADS FLOODED TODAY", "156-YR PARK AT RISK?"), NOT generic "BENGALURU UPDATE"; (b) an urgent "bigword" tension phrase (2-4 words, gold); and (c) an immediate curiosity-gap or local identity spoken hook ("If you commute near Hebbal, stop scrolling — ...", "Wait till you see what just hit Bengaluru's ...", "Why did BMRCL just spend ...").
+2. FAST MICRO-DOCUMENTARY ARC (5 beats, 11 to 15 spoken words per beat, ~30-35s total):
+   - Beat 1 (0-6s | THE HOOK): Name the exact neighborhood/project/stakes + immediate hook reaction (`expr`: "shock", "worried", or "happy", NOT generic neutral).
+   - Beat 2 (6-12s | WHERE & WHAT JUST HAPPENED): Pairs with the live Bengaluru satellite map pin — explain concisely WHO did WHAT and WHERE today. No vague fluff.
+   - Beat 3 (12-19s | HUMAN STAKES & TENSION): 2 Bengaluru residents/commuters debating with a sharp frosted "glass_card" holding 2-3 specific verified takeaways (<= 40 chars/bullet).
+   - Beat 4 (19-26s | PROOF OR IMPACT): "plain" dark slate center showcase (`y: 820`, `chars: []`). Use "chart" (2-4 bars) or "gauge" ONLY when verified real numbers exist in the facts above; otherwise use "qlist" or "glass_card" detailing concrete real-world impact for Bengaluru citizens.
+   - Beat 5 (26-32s | POLARIZING DEBATE CTA): Deliver the crisp takeaway, then ask ONE concrete two-sided Bengaluru debate question about THIS exact update (A vs B) + quick "@bengalurustoriess" loop mention.
+3. ZERO HALLUCINATIONS & CLEAN TTS:
+   - Use ONLY facts, numbers, dates, locations, and agencies explicitly present above. NEVER invent statistics.
+   - Inside "narration": write clean spoken English ONLY ("rupees", "crore", "kilometres", "government" — NO abbreviations like "Rs.", "govt.", "km.", NO emojis/hashtags). Say "Bengaluru Stories" (not "Storiess") in narration for clean speech.
+   - Inside Instagram "caption": use normal digits (`2.56 crore`, `2027`), opening scroll-stop hook line, 2 concise fact bullets with a share trigger ("Send this to a Bengaluru friend!"), exact debate question, and 14 relevant hashtags (NEVER #shorts in IG caption).
 
-VISUAL SCHEMA (STRICTLY JSON ONLY):
-Return a single JSON object with keys:
-- "title": short reel title
-- "youtube_title": "<title> | Bengaluru Update #Shorts" (<=95 chars)
-- "caption": Viral Instagram Reels caption (use normal digits like 2023-24, NEVER spell out years/numbers in words) with:
-  Line 1: scroll-stopping hook + 1-2 emojis
-  Line 2: 1-2 short sentences explaining the Bengaluru update & why it matters for the city/environment
-  Line 3: engaging comment-question CTA
-  Line 4: 14 hashtags mixing #Bengaluru #NammaBengaluru #BengaluruNews #Environment #Bangalore #ReelsIndia #DidYouKnow etc. (DO NOT include #shorts in Instagram caption)
-- "tags": list of 6 lowercase tag strings
+VISUAL JSON SCHEMA (STRICTLY JSON ONLY):
+Return one JSON object with keys:
+- "title": short reel title (<=80 chars)
+- "youtube_title": "<hook title> | Bengaluru #Shorts" (<=92 chars)
+- "caption": Viral Instagram Reels caption described above
+- "tags": 6 lowercase keywords
 - "cast": dict of 2 distinct Bengaluru characters using ONLY valid engine keys:
   skin in ["a","b","c","d","e"], hair in ["short","bun","slick","bald","curly","long"], hex strings for hair_col/shirt/jacket/pants/shoes/bandana, optional booleans stubble/mustache/female/patched.
-- "beats": array of EXACTLY 5 objects with HIGH VISUAL VARIETY across beats:
-  - "narration": string (10-16 words, spoken-friendly for TTS ONLY — avoid abbreviations like Rs./govt.; write "rupees", "crore", or "government")
-  - "bg": choose the most fitting set per beat from ["bengaluru_vidhana", "bengaluru_blossom", "bengaluru_rain", "bengaluru_park", "bengaluru_lake", "bengaluru_metro", "street", "plain", "silhouette"]
-    - "mood": one of ["dusk", "night", "day", "gold"]
-    - "transition": one of ["whip", "iris", "wipe_up", "dip"]
-    - "zoom": [1.0, 1.14] or [1.08, 1.0] (subtle push-in or pull-back variety)
-    - "chars": 0, 1, or 2 character dicts [{{"name": "<cast_key>", "x": 540, "scale": 1.48, "pose": "<pose>", "expr": "<expr>", "flip": false, "sil": false, "talk": [[0.15, 4.5]], "gestures": [[1.5, "<next_pose>"]], "expressions": [[1.5, "<next_expr>"]]}}]:
-      - Keep visual variety across beats! For example:
-        * Beat 1: bright instant-hook scene (t0=0.0 source_pill & tag + host waving on right x=730 scale=1.38)
-        * Beat 2: Bengaluru live satellite map spotlight (chars=[], crisp top tag + animated map pin auto-attached)
-        * Beat 3: 2 characters reacting together in FULL COLOR (sil=false on BOTH; left x=290, right x=790, scale=1.32) with crisp glass_card above them
-        * Beat 4: "plain" dark slate bg with chars=[] and full-center visual chart (only when real numeric comparisons exist) or glass_card / gauge / qlist around y=820
-        * Beat 5: outdoor Bengaluru park/blossom/lake scene with warm closing CTA wave & @bengalurustoriess follow CTA
-      - Valid poses: ["idle","hips","cross","point","shrug","think","wave","up","hold","present"]
-      - Valid exprs: ["neutral","happy","worried","angry","sly","think","sad","shock"]
-    - "overlays": 1 or 2 clean non-overlapping overlays kept strictly in UPPER ZONE (x between 280..760, y between 340..540 when characters are present; or y 520..1080 on plain bg — put a single plain-bg overlay around y=820 so it fills the center!):
-      Allowed overlay types:
-      - {{"type": "source_pill", "t0": 0.0, "y": 256, "text": "{news_item['source']} · BENGALURU"}}
-      - {{"type": "tag", "t0": 0.0, "x": 540, "y": 360, "title": "SHORT TITLE", "sub": "Bengaluru • {today_label}"}}
-      - {{"type": "bigword", "t0": 0.35, "x": 540, "y": 500, "text": "3-5 WORD HOOK", "size": 56, "color": "#ffd86b"}}
-      - {{"type": "glass_card", "t0": 0.15, "x": 540, "y": 485, "title": "KEY TAKEAWAY", "accent": "ffd86b", "lines": ["Short bullet 1", "Short bullet 2"], "source": "{news_item['source']}"}}
-      - {{"type": "chart", "t0": 0.2, "x": 540, "y": 820, "title": "COMPARISON METRIC", "unit": " km", "source": "{news_item['source']}", "bars": [{{"label": "Existing", "value": 12.0}}, {{"label": "Target", "value": 24.0, "highlight": true}}]}} (ONLY use "chart" if values come strictly from verified facts above!)
-      - {{"type": "stamp", "t0": 1.1, "x": 540, "y": 460, "text": "SHORT STAMP", "rot": -0.05}}
-      - {{"type": "caption", "t0": 0.25, "x": 540, "y": 380, "text": "Short clear takeaway line"}}
-      - {{"type": "icon", "t0": 0.25, "x": 540, "y": 500, "kind": "tree|leaf|drop|metro|heart|warning|shield|clock|money", "scale": 1.4}}
-      - {{"type": "gauge", "t0": 0.25, "x": 540, "y": 820, "title": "SHORT METRIC", "value": 13.8, "max_val": 21.3, "unit": " km", "label": "Progress / Status", "palette": "good|warn"}} (ONLY use "gauge" when value > 0 from the news fact; NEVER use value=0)
-      - {{"type": "qlist", "t0": 0.2, "x": 540, "y": 480, "title": "WHY IT MATTERS", "paper": true, "items": [{{"t": 0.4, "text": "Short bullet 1", "mark": "check"}}, {{"t": 1.3, "text": "Short bullet 2", "mark": "q"}}]}}
-      - {{"type": "speech", "char": "<cast_key>", "t0": 0.25, "dx": 0, "dy": -190, "text": "Short quote line"}}
+- "beats": array of EXACTLY 5 objects:
+  - "narration": string (11-15 spoken words, crisp, active voice, present tense / today framing)
+  - "bg": one of ["bengaluru_vidhana", "bengaluru_blossom", "bengaluru_rain", "bengaluru_park", "bengaluru_lake", "bengaluru_metro", "street", "plain"]
+  - "mood": one of ["dusk", "night", "day", "gold"]
+  - "transition": one of ["whip", "iris", "wipe_up", "dip"]
+  - "zoom": [1.0, 1.14] or [1.08, 1.0]
+  - "chars": 0, 1, or 2 char dicts [{{"name": "<cast_key>", "x": 540, "scale": 1.48, "pose": "<pose>", "expr": "<expr>", "flip": false, "sil": false, "talk": [[0.15, 4.5]], "gestures": [[1.5, "<next_pose>"]], "expressions": [[1.5, "<next_expr>"]]}}]:
+    * Beat 1: single host on right (`x: 730, scale: 1.38`), strong emotion (`shock`/`worried`/`happy`), `wave` -> `point`/`present`.
+    * Beat 2: `chars: []` (live Bengaluru satellite map pin auto-attached cleanly).
+    * Beat 3: pair reacting (`left x: 290, scale: 1.32, flip: false`; `right x: 790, scale: 1.32, flip: true`; NO `point` on left char) + `glass_card` above (`y: 485`).
+    * Beat 4: `bg: "plain"`, `chars: []`, centered card/chart/gauge/qlist (`y: 820`).
+    * Beat 5: outdoor Bengaluru park/lake/blossom (`chars: 1`, `x: 540, scale: 1.48, pose: "wave"`).
+    Valid poses: ["idle","hips","cross","point","shrug","think","wave","up","hold","present"]
+    Valid exprs: ["neutral","happy","worried","angry","sly","think","sad","shock"]
+  - "overlays": 1-2 clean overlays in UPPER ZONE (`y: 340..540` when chars present; `y: 820` centered when `chars: []` on `plain`):
+    * {{"type": "source_pill", "t0": 0.0, "y": 256, "text": "{news_item['source']} · TODAY"}}
+    * {{"type": "tag", "t0": 0.0, "x": 540, "y": 360, "title": "TOPIC-SPECIFIC 3-WORD HOOK", "sub": "Bengaluru • {today_label}"}}
+    * {{"type": "bigword", "t0": 0.25, "x": 540, "y": 500, "text": "2-3 SHORT WORDS", "size": 52, "color": "#ffd86b"}}
+    * {{"type": "glass_card", "t0": 0.15, "x": 540, "y": 485, "title": "WHAT WE KNOW", "accent": "ffd86b", "lines": ["Specific point 1", "Specific point 2"], "source": "{news_item['source']}"}}
+    * {{"type": "chart", "t0": 0.2, "x": 540, "y": 820, "title": "METRIC COMPARISON", "unit": " cr", "source": "{news_item['source']}", "bars": [{{"label": "A", "value": 10.0}}, {{"label": "B", "value": 20.0, "highlight": true}}]}}
+    * {{"type": "gauge", "t0": 0.2, "x": 540, "y": 820, "title": "METRIC", "value": 13.8, "max_val": 21.3, "unit": " km", "label": "Status", "palette": "good|warn"}}
+    * {{"type": "qlist", "t0": 0.2, "x": 540, "y": 820, "title": "WHAT CHANGES NOW", "paper": true, "items": [{{"t": 0.3, "text": "Specific effect 1", "mark": "check"}}, {{"t": 1.0, "text": "Open question?", "mark": "q"}}]}}
+    * {{"type": "caption", "t0": 0.2, "x": 540, "y": 380, "text": "Follow @bengalurustoriess for daily alerts"}}
+    * {{"type": "stamp", "t0": 0.9, "x": 540, "y": 480, "text": "YOUR TAKE BELOW?", "rot": -0.04}}
 """
 
     for model in TEXT_MODEL_CHAIN:
-        try:
-            resp = requests.post(
-                "https://generativelanguage.googleapis.com/v1beta/interactions",
-                headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-                json={"model": model, "input": prompt, "store": False},
-                timeout=28,
-            )
-            if not resp.ok:
-                print(f"[StoryGen] {model} HTTP {resp.status_code}; trying next...", flush=True)
-                continue
-            data = resp.json()
-            texts = []
-            for step in data.get("steps", []):
-                if step.get("type") == "model_output":
-                    for part in step.get("content", []):
-                        if part.get("type") == "text":
-                            texts.append(part.get("text", ""))
-            raw_text = "\n".join(texts).strip() or data.get("output_text", "")
-            parsed = _extract_json_block(raw_text)
-            if isinstance(parsed, dict) and len(parsed.get("beats", [])) >= 4:
-                print(f"[StoryGen] Generated story via {model}", flush=True)
-                return parsed
-        except Exception as e:
-            print(f"[StoryGen] {model} failed ({sanitize_err(e)}); trying next...", flush=True)
+        for attempt in (1, 2):
+            try:
+                resp = requests.post(
+                    "https://generativelanguage.googleapis.com/v1beta/interactions",
+                    headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                    json={"model": model, "input": prompt, "store": False},
+                    timeout=32,
+                )
+                if resp.status_code in (429, 503) and attempt == 1:
+                    print(f"[StoryGen] {model} HTTP {resp.status_code}; brief retry...", flush=True)
+                    time.sleep(1.5)
+                    continue
+                if not resp.ok:
+                    print(f"[StoryGen] {model} HTTP {resp.status_code}; trying next...", flush=True)
+                    break
+                data = resp.json()
+                texts = []
+                for step in data.get("steps", []):
+                    if step.get("type") == "model_output":
+                        for part in step.get("content", []):
+                            if part.get("type") == "text":
+                                texts.append(part.get("text", ""))
+                raw_text = "\n".join(texts).strip() or data.get("output_text", "")
+                parsed = _extract_json_block(raw_text)
+                if isinstance(parsed, dict) and len(parsed.get("beats", [])) >= 4:
+                    print(f"[StoryGen] Generated story via {model}", flush=True)
+                    return parsed
+                break
+            except Exception as e:
+                print(f"[StoryGen] {model} failed ({sanitize_err(e)}); trying next...", flush=True)
+                break
     return None
 
 
@@ -282,8 +511,8 @@ def _clip_words(text: str, max_len: int = 40) -> str:
     return (" ".join(out) + "...") if out else clean[: max_len - 3] + "..."
 
 
-def _fallback_story(news_item: dict[str, str]) -> dict[str, Any]:
-    """Deterministic factual Bengaluru news story if all Gemini text endpoints are unavailable."""
+def _fallback_story(news_item: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic Stop-Stack Bengaluru news story if all Gemini text endpoints are unavailable."""
     headline = news_item["headline"]
     hl = headline.lower()
     is_metro = any(k in hl for k in ("metro", "traffic", "flyover", "rail", "commut"))
@@ -291,24 +520,35 @@ def _fallback_story(news_item: dict[str, str]) -> dict[str, Any]:
     is_lake = any(k in hl for k in ("lake", "water", "kaveri", "cauvery", "borewell"))
     is_gov = any(k in hl for k in ("govt", "government", "bbmp", "civic", "vidhana", "court", "bill", "tax"))
     if is_metro:
-        bg_main, icon_main = "bengaluru_metro", "metro"
+        bg_main, icon_main, hook_tag, hook_big = "bengaluru_metro", "metro", "COMMUTE SHIFT!", "METRO UPDATE NOW"
+        hook_line = f"Bengaluru commuters, take note today: {headline}."
+        debate_q = "Will this ease Bengaluru traffic or add delays?"
     elif is_rain:
-        bg_main, icon_main = "bengaluru_rain", "drop"
+        bg_main, icon_main, hook_tag, hook_big = "bengaluru_rain", "drop", "RAIN ALERT!", "ROADS HIT TODAY"
+        hook_line = f"Heavy weather just hit Bengaluru today: {headline}."
+        debate_q = "How was the waterlogging on your road today?"
     elif is_lake:
-        bg_main, icon_main = "bengaluru_lake", "drop"
+        bg_main, icon_main, hook_tag, hook_big = "bengaluru_lake", "drop", "WATER & LAKES!", "ACT FOR LAKES"
+        hook_line = f"Watch closely, Bengaluru residents: {headline}."
+        debate_q = "Can civic agencies fix this fast enough?"
     elif is_gov:
-        bg_main, icon_main = "bengaluru_vidhana", "shield"
+        bg_main, icon_main, hook_tag, hook_big = "bengaluru_vidhana", "shield", "CIVIC ALERT!", "POLICY SHIFT NOW"
+        hook_line = f"A major civic decision just dropped in Bengaluru: {headline}."
+        debate_q = "Smart step or too slow on execution?"
     else:
-        bg_main, icon_main = "bengaluru_blossom", "tree"
-    today_label = datetime.now().strftime("%b %d")
+        bg_main, icon_main, hook_tag, hook_big = "bengaluru_blossom", "tree", "GREEN ALERT!", "CITY AT STAKE"
+        hook_line = f"Stop scrolling if you care about Bengaluru: {headline}."
+        debate_q = "Right call for Bengaluru or needs rethink?"
+    today_label = datetime.now(IST).strftime("%b %d")
 
     return {
         "title": headline[:80],
-        "youtube_title": f"{headline[:72]} | Bengaluru #Shorts",
+        "youtube_title": f"{_clip_words(headline, 70)} | Bengaluru #Shorts",
         "caption": (
-            f"Big Bengaluru update just dropped! 🚨🌿\n\n"
-            f"{headline}. Decisions like this shape Bengaluru's greenery, commute, and everyday environment.\n\n"
-            f"Good move for Namma Bengaluru or needs better execution? Drop your thoughts below! 👇💬\n\n"
+            f"Bengaluru just woke up to this update 🚨📍\n\n"
+            f"• {headline} ({news_item['source']}).\n"
+            f"• Send this to a Bengaluru friend affected by daily commute and green cover!\n\n"
+            f"{debate_q} 👇💬\n\n"
             f"#Bengaluru #NammaBengaluru #BengaluruNews #Environment #Bangalore #BengaluruUpdates "
             f"#SaveBengaluru #GreenBengaluru #UrbanIndia #DailyNews #ReelsIndia #ExplorePage #DidYouKnow #CityLife"
         ),
@@ -337,7 +577,7 @@ def _fallback_story(news_item: dict[str, str]) -> dict[str, Any]:
         },
         "beats": [
             {
-                "narration": f"Here is a big update shaping Bengaluru right now: {headline}.",
+                "narration": hook_line,
                 "bg": bg_main,
                 "mood": "dusk",
                 "transition": "dip",
@@ -348,19 +588,19 @@ def _fallback_story(news_item: dict[str, str]) -> dict[str, Any]:
                         "x": 730,
                         "scale": 1.38,
                         "pose": "wave",
-                        "expr": "happy",
+                        "expr": "shock" if (is_rain or is_gov) else "worried",
                         "talk": [[0.15, 5.5]],
-                        "gestures": [[1.8, "present"]],
+                        "gestures": [[1.6, "present"]],
                     }
                 ],
                 "overlays": [
-                    {"type": "source_pill", "t0": 0.0, "y": 256, "text": f"{news_item['source']} · BENGALURU"},
-                    {"type": "tag", "t0": 0.0, "x": 540, "y": 365, "title": "BENGALURU UPDATE", "sub": today_label},
-                    {"type": "bigword", "t0": 0.35, "x": 540, "y": 505, "text": "NAMMA BENGALURU", "size": 54, "color": "#ffd86b"},
+                    {"type": "source_pill", "t0": 0.0, "y": 256, "text": f"{news_item['source']} · TODAY"},
+                    {"type": "tag", "t0": 0.0, "x": 540, "y": 360, "title": hook_tag, "sub": today_label},
+                    {"type": "bigword", "t0": 0.25, "x": 540, "y": 500, "text": hook_big, "size": 54, "color": "#ffd86b"},
                 ],
             },
             {
-                "narration": f"Reported today by {news_item['source']}, this development impacts citizens across neighborhoods.",
+                "narration": f"Confirmed today by {news_item['source']}, this directly shapes traffic, greenery, and neighborhood life.",
                 "bg": "bengaluru_vidhana" if bg_main != "bengaluru_vidhana" else "bengaluru_park",
                 "mood": "day",
                 "transition": "whip",
@@ -461,6 +701,8 @@ def _sanitize_story(
     story["news_headline"] = news_item["headline"]
     story["news_source"] = news_item["source"]
     story["news_url"] = news_item.get("link", "")
+    story["news_pub_date"] = news_item.get("pub_date", "")
+    story["news_freshness"] = news_item.get("freshness_label", "")
     story["news_category"] = news_item.get("category", "env")
     story.setdefault("title", news_item["headline"][:90])
     story.setdefault("youtube_title", f"{news_item['headline'][:72]} | Bengaluru #Shorts")
@@ -637,6 +879,11 @@ def _sanitize_story(
             elif otype == "speech":
                 clean_ov["char"] = clean_ov.get("char") if clean_ov.get("char") in clean_cast else default_char
                 clean_ov["dy"] = min(-175, float(clean_ov.get("dy", -190)))
+            elif otype == "bigword":
+                bw_txt = _clip_words(str(clean_ov.get("text", "BENGALURU NOW")), 22).rstrip(".")
+                clean_ov["text"] = bw_txt
+                max_sz = int(max(36, min(60, 760.0 / max(1.0, len(bw_txt) * 0.62))))
+                clean_ov["size"] = min(int(clean_ov.get("size", 52)), max_sz)
             overlays.append(clean_ov)
 
         zoom_raw = b.get("zoom")
