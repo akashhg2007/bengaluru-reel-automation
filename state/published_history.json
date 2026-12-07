@@ -79,6 +79,30 @@
         "thumb_offset_ms": 3912,
         "uploaded_at": "2026-12-06T18:33:03.913313+00:00"
       }
+    },
+    {
+      "slug": "bengaluru-tree-park-plan-lists-315-55-crore-estimate",
+      "title": "Bengaluru Tree-Park Budget",
+      "news_headline": "Bengaluru Tree-Park Plan Lists ₹315.55 Crore Estimate",
+      "news_source": "NammaWard",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-07_morning_bengaluru-tree-park-plan-lists-315-5",
+      "published_at": "2026-12-07T03:49:21.480237",
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "ie73Jrllz3c",
+        "url": "https://www.youtube.com/shorts/ie73Jrllz3c",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-07T03:48:44.812897+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123114946983880",
+        "media_id": "18136864729773126",
+        "permalink": "https://www.instagram.com/reel/DgogB5GBXYT/",
+        "thumb_offset_ms": 3336,
+        "uploaded_at": "2026-12-07T03:49:21.476476+00:00"
+      }
     }
   ]
 }
