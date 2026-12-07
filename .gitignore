@@ -6,6 +6,7 @@ config/secrets.env
 config/*secret*.json
 state/youtube_token.json
 output/
+.wrangler/
 *.mp4
 *.mp3
 *.wav
