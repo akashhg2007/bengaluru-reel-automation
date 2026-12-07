@@ -244,6 +244,38 @@
         "thumb_offset_ms": 4314,
         "uploaded_at": "2026-12-07T13:33:34.000173+00:00"
       }
+    },
+    {
+      "slug": "b-smile-s-documents-give-three-different-figures-for",
+      "title": "Ragigudda Corridor Tree Count Confusion",
+      "news_headline": "B-SMILE’s documents give three different figures for trees to be felled for Ragigudda-Kanakapura elevated corridor - 75, 1153 and 2000",
+      "news_source": "The Hindu",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-08_noon_b-smile-s-documents-give-three-diffe",
+      "published_at": "2026-12-07T20:23:36.270892",
+      "director_style": "closeup_editorial_outro",
+      "map_style": "topo",
+      "palette_id": "teal",
+      "cast_preset": "siddharth_asha",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/Glasshouse_and_fountain_at_lalbagh.jpg/1280px-Glasshouse_and_fountain_at_lalbagh.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/Lalbagh_Garden_Beauty.JPG/1280px-Lalbagh_Garden_Beauty.JPG?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "YxHIlyRXKHk",
+        "url": "https://www.youtube.com/shorts/YxHIlyRXKHk",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-07T20:22:55.432137+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123249868983880",
+        "media_id": "17915456256591077",
+        "permalink": "https://www.instagram.com/reel/DgqRzz7uzIK/",
+        "thumb_offset_ms": 4590,
+        "uploaded_at": "2026-12-07T20:23:36.267007+00:00"
+      }
     }
   ]
 }
