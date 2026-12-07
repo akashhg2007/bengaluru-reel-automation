@@ -105,8 +105,35 @@ def expr_at(ch: dict[str, Any], lt: float) -> str:
     return ex
 
 
+def ease_expo_out(x: float) -> float:
+    x = engine.clamp(x)
+    return 0.0 if x <= 0.0 else (1.0 if x >= 1.0 else 1.0 - (2.0 ** (-10.0 * x)))
+
+
+def ease_power3_in(x: float) -> float:
+    x = engine.clamp(x)
+    return x * x * x
+
+
+def spring_scale(lt: float, t0: float, enter_d: float = 0.34, t1: float | None = None) -> float:
+    """Premium damped-spring entrance with crisp 40%-faster exit."""
+    if lt < t0:
+        return 0.0
+    if t1 is not None and lt > t1:
+        return 0.0
+    u = engine.clamp((lt - t0) / max(0.05, enter_d))
+    # Damped overshoot ~8% settling cleanly
+    s = 1.0 - math.exp(-7.0 * u) * math.cos(u * 4.8)
+    s = engine.clamp(s * 1.02, 0.0, 1.12)
+    if t1 is not None:
+        exit_d = max(0.14, enter_d * 0.55)
+        if lt > t1 - exit_d:
+            s *= 1.0 - ease_power3_in((lt - (t1 - exit_d)) / exit_d)
+    return max(0.0, s)
+
+
 def draw_char_v(c: cairo.Context, ch: dict[str, Any], t: float, lt: float, seed: int) -> None:
-    """Draw a character (or crisp silhouette) at vertical coordinates."""
+    """Draw a character (or crisp silhouette) at vertical coordinates with secondary breathing/nod."""
     p1, p2, k = pose_at(ch, lt)
     ex = expr_at(ch, lt)
     blink = ((t + seed * 1.37) % 3.6) < 0.13
@@ -116,11 +143,15 @@ def draw_char_v(c: cairo.Context, ch: dict[str, Any], t: float, lt: float, seed:
         engine.EXPR["_talk"]["mouth_o"] = True
         ex = "_talk"
 
+    # Secondary acting follow-through (breathing & micro head-nod cadence while speaking)
+    bob_y = math.sin(t * 3.1 + seed) * 2.4
+    lean_rad = math.sin(lt * 6.8 + seed) * 0.014 if talking else math.sin(t * 1.3 + seed) * 0.006
+
     if ch.get("sil"):
         # Render into an offscreen buffer so any CAST rig becomes a clean dark silhouette
         buf = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
         bc = cairo.Context(buf)
-        bc.translate(ch["x"], ch["y"])
+        bc.translate(ch["x"], ch["y"] + bob_y)
         bc.scale(ch["s"], ch["s"])
         engine.character(bc, ch["n"], t, p1, ex, blink, ch["flip"], p2, k, seed)
         c.save()
@@ -131,13 +162,17 @@ def draw_char_v(c: cairo.Context, ch: dict[str, Any], t: float, lt: float, seed:
 
     c.save()
     c.translate(ch["x"], ch["y"])
-    c.scale(ch["s"], ch["s"])
+    # Anchor shadow firmly on floor, animate upper body gently above anchor
     c.save()
-    c.scale(1, 0.16)
+    c.scale(ch["s"], ch["s"] * 0.16)
     c.arc(0, 0, 110, 0, 6.3)
     c.set_source_rgba(0, 0, 0, 0.24)
     c.fill()
     c.restore()
+
+    c.translate(0, bob_y)
+    c.rotate(lean_rad)
+    c.scale(ch["s"], ch["s"])
     engine.character(c, ch["n"], t, p1, ex, blink, ch["flip"], p2, k, seed)
     c.restore()
 
@@ -1008,11 +1043,264 @@ def v_gauge(
     c.restore()
 
 
+def v_glass_card(
+    c: cairo.Context,
+    lt: float,
+    t0: float,
+    x: float,
+    y: float,
+    title: str,
+    lines_: list[str],
+    w: float = 760,
+    accent_hex: str = "ffd86b",
+    source: str = "",
+    t1: float | None = None,
+) -> None:
+    """Dark frosted-glass editorial card designed for crisp legibility over photos & maps."""
+    s = spring_scale(lt, t0, 0.36, t1=t1)
+    if s <= 0.005:
+        return
+    w = min(float(w), 820.0)
+    wrapped: list[str] = []
+    for raw_ln in lines_[:4]:
+        wrapped.extend(engine.wrap(c, str(raw_ln), 28, int(w - 92), False)[:2])
+    wrapped = wrapped[:5]
+    row_h = 46
+    h = 132 + max(1, len(wrapped)) * row_h + (28 if source else 0)
+    cx = engine.clamp(x, w / 2 + 70, W - w / 2 - 70)
+    cy = engine.clamp(y, 330, 1220)
+    acc = engine.hexc(accent_hex)
+
+    c.save()
+    c.translate(cx, cy)
+    c.scale(engine.S(s), engine.S(s))
+    engine.shadow_rect(c, -w / 2, -h / 2 + 8, w, h, 22, 0.42)
+    engine.rrect(c, -w / 2, -h / 2, w, h, 22)
+    c.set_source_rgba(0.055, 0.075, 0.135, 0.86)
+    c.fill_preserve()
+    c.set_source_rgba(1.0, 1.0, 1.0, 0.20)
+    c.set_line_width(2.2)
+    c.stroke()
+
+    # Left vertical accent pill
+    engine.rrect(c, -w / 2 + 22, -h / 2 + 28, 7, 46, 3.5)
+    c.set_source_rgba(*acc[:3], 0.96)
+    c.fill()
+
+    engine.font(c, 32, True)
+    c.move_to(-w / 2 + 46, -h / 2 + 62)
+    c.set_source_rgba(0.98, 0.99, 1.0, 1.0)
+    c.show_text(title.upper()[:34])
+
+    c.move_to(-w / 2 + 28, -h / 2 + 86)
+    c.line_to(w / 2 - 28, -h / 2 + 86)
+    c.set_source_rgba(1.0, 1.0, 1.0, 0.14)
+    c.set_line_width(1.6)
+    c.stroke()
+
+    for idx, ln in enumerate(wrapped):
+        k = ease_expo_out((lt - t0 - 0.12 - idx * 0.08) / 0.28)
+        if k <= 0.01:
+            continue
+        yy = -h / 2 + 132 + idx * row_h
+        c.arc(-w / 2 + 40, yy - 9, 5.5, 0, math.tau)
+        c.set_source_rgba(*acc[:3], k)
+        c.fill()
+        engine.font(c, 27, False)
+        c.move_to(-w / 2 + 60, yy)
+        c.set_source_rgba(0.92, 0.95, 0.99, k)
+        c.show_text(ln)
+
+    if source:
+        engine.font(c, 19, False)
+        c.move_to(-w / 2 + 40, h / 2 - 20)
+        c.set_source_rgba(0.68, 0.75, 0.85, 0.85)
+        c.show_text(f"Source: {source}"[:48])
+    c.restore()
+
+
+def v_chart(
+    c: cairo.Context,
+    lt: float,
+    t0: float,
+    x: float,
+    y: float,
+    title: str,
+    bars: list[dict[str, Any]],
+    unit: str = "",
+    source: str = "",
+    t1: float | None = None,
+) -> None:
+    """Manim/Data.md-inspired animated bar comparison card with progressive reveal."""
+    s = spring_scale(lt, t0, 0.34, t1=t1)
+    if s <= 0.005 or not bars:
+        return
+    bars = bars[:4]
+    w, h = 760, 440
+    cx = engine.clamp(x, w / 2 + 70, W - w / 2 - 70)
+    cy = engine.clamp(y, 380, 1180)
+    max_v = max([max(1.0, float(b.get("value", 1))) for b in bars] + [1.0])
+
+    c.save()
+    c.translate(cx, cy)
+    c.scale(engine.S(s), engine.S(s))
+    engine.shadow_rect(c, -w / 2, -h / 2 + 10, w, h, 22, 0.45)
+    engine.rrect(c, -w / 2, -h / 2, w, h, 22)
+    c.set_source_rgba(0.055, 0.082, 0.145, 0.92)
+    c.fill_preserve()
+    c.set_source_rgba(1.0, 1.0, 1.0, 0.18)
+    c.set_line_width(2.0)
+    c.stroke()
+
+    engine.text_c(c, title.upper()[:34], 0, -h / 2 + 54, 30, (0.98, 0.99, 1.0))
+
+    # Plot frame & axes draw in first (reading order per data.md)
+    plot_l, plot_r = -w / 2 + 72, w / 2 - 56
+    plot_b, plot_t = h / 2 - 86, -h / 2 + 110
+    axis_k = ease_expo_out((lt - t0) / 0.38)
+    if axis_k > 0:
+        for frac in (0.5, 1.0):
+            gy = plot_b - (plot_b - plot_t) * frac
+            c.move_to(plot_l, gy)
+            c.line_to(plot_l + (plot_r - plot_l) * axis_k, gy)
+            c.set_source_rgba(1.0, 1.0, 1.0, 0.10)
+            c.set_line_width(1.4)
+            c.stroke()
+        c.move_to(plot_l, plot_b)
+        c.line_to(plot_l + (plot_r - plot_l) * axis_k, plot_b)
+        c.set_source_rgba(0.75, 0.82, 0.92, 0.45)
+        c.set_line_width(2.2)
+        c.stroke()
+
+    n = len(bars)
+    slot_w = (plot_r - plot_l) / n
+    bar_w = min(98.0, slot_w * 0.56)
+    for idx, b in enumerate(bars):
+        val = float(b.get("value", 0))
+        lbl = str(b.get("label", ""))[:12]
+        hi = bool(b.get("highlight", idx == n - 1))
+        bk = ease_expo_out((lt - t0 - 0.25 - idx * 0.12) / 0.85)
+        bh = max(6.0, (plot_b - plot_t - 18) * (val / max_v) * bk)
+        bx = plot_l + slot_w * (idx + 0.5) - bar_w / 2
+        by = plot_b - bh
+
+        bar_col = engine.hexc("ffd84d") if hi else engine.hexc("4d6b8a")
+        engine.rrect(c, bx, by, bar_w, bh, 8)
+        c.set_source_rgba(*bar_col[:3], 0.95)
+        c.fill()
+
+        # Numeric readout above bar
+        cur_num = val * bk
+        num_txt = f"{int(round(cur_num))}{unit}" if abs(val - round(val)) < 0.05 else f"{cur_num:.1f}{unit}"
+        engine.text_c(c, num_txt, bx + bar_w / 2, by - 12, 26, (1.0, 0.86, 0.34) if hi else (0.85, 0.90, 0.96))
+        engine.text_c(c, lbl, bx + bar_w / 2, plot_b + 30, 22, (0.90, 0.94, 0.98), False)
+
+    if source:
+        engine.text_c(c, source[:46], 0, h / 2 - 22, 19, (0.64, 0.72, 0.82), False)
+    c.restore()
+
+
+def v_map_pin(
+    c: cairo.Context,
+    lt: float,
+    t0: float,
+    pin_x: float,
+    pin_y: float,
+    label: str,
+    sub: str = "Bengaluru",
+    credit: str = "© Esri, Maxar, Earthstar Geographics",
+) -> None:
+    """Remotion/HyperFrames map radar pulse, pin marker, glass location label, and attribution."""
+    if lt < t0:
+        return
+    k = spring_scale(lt, t0, 0.40)
+    px = engine.clamp(pin_x, 180, W - 180)
+    py = engine.clamp(pin_y, 380, 1220)
+
+    c.save()
+    # Concentric animated radar pulses
+    for wave_idx in range(3):
+        phase = ((lt - t0) * 0.75 + wave_idx * 0.33) % 1.0
+        rad = 18.0 + phase * 115.0
+        alpha = max(0.0, (1.0 - phase) * 0.65)
+        c.new_sub_path()
+        c.arc(px, py, rad, 0, math.tau)
+        c.set_source_rgba(1.0, 0.84, 0.32, alpha)
+        c.set_line_width(3.5)
+        c.stroke()
+
+    # Crisp central glowing target pin
+    c.translate(px, py)
+    c.scale(engine.S(k), engine.S(k))
+    c.arc(0, 0, 20, 0, math.tau)
+    c.set_source_rgba(1.0, 0.84, 0.32, 1.0)
+    c.fill_preserve()
+    c.set_source_rgba(0.06, 0.08, 0.14, 1.0)
+    c.set_line_width(4.0)
+    c.stroke()
+    c.arc(0, 0, 7, 0, math.tau)
+    c.set_source_rgba(0.06, 0.08, 0.14, 1.0)
+    c.fill()
+
+    # Glass callout badge cleanly anchored above pin
+    badge_w, badge_h = 460, 88
+    engine.shadow_rect(c, -badge_w / 2, -138, badge_w, badge_h, 18, 0.45)
+    engine.rrect(c, -badge_w / 2, -138, badge_w, badge_h, 18)
+    c.set_source_rgba(0.055, 0.075, 0.135, 0.88)
+    c.fill_preserve()
+    c.set_source_rgba(1.0, 0.84, 0.32, 0.78)
+    c.set_line_width(2.2)
+    c.stroke()
+    engine.text_c(c, label.upper()[:28], 0, -96, 26, (1.0, 0.86, 0.36))
+    engine.text_c(c, sub[:34], 0, -66, 19, (0.85, 0.90, 0.96), False)
+    c.restore()
+
+    # Attribution chip cleanly inside lower-left margin above captions (data-layout-ignore convention)
+    if credit:
+        c.save()
+        engine.rrect(c, 92, 1468, 390, 32, 10)
+        c.set_source_rgba(0.04, 0.06, 0.10, 0.72)
+        c.fill()
+        engine.font(c, 16, False)
+        c.move_to(108, 1490)
+        c.set_source_rgba(0.82, 0.86, 0.92, 0.9)
+        c.show_text(credit[:42])
+        c.restore()
+
+
+def v_source_pill(c: cairo.Context, lt: float, t0: float, source_text: str, y: float = 256) -> None:
+    """Compact newsroom source badge pulsing cleanly under the top progress bar."""
+    s = spring_scale(lt, t0, 0.28)
+    if s <= 0.01 or not source_text:
+        return
+    txt = source_text.upper()[:36]
+    c.save()
+    c.translate(W / 2, y)
+    c.scale(engine.S(s), engine.S(s))
+    engine.font(c, 19, True)
+    tw = c.text_extents(txt).width
+    pw = min(760, tw + 74)
+    engine.rrect(c, -pw / 2, -21, pw, 42, 21)
+    c.set_source_rgba(0.05, 0.07, 0.12, 0.82)
+    c.fill_preserve()
+    c.set_source_rgba(1.0, 1.0, 1.0, 0.22)
+    c.set_line_width(1.5)
+    c.stroke()
+    pulse = 0.55 + 0.45 * math.sin(lt * 5.0)
+    c.arc(-pw / 2 + 24, 0, 6, 0, math.tau)
+    c.set_source_rgba(0.95, 0.28, 0.30, pulse)
+    c.fill()
+    c.move_to(-pw / 2 + 40, 7)
+    c.set_source_rgba(0.96, 0.98, 1.0, 0.95)
+    c.show_text(txt)
+    c.restore()
+
+
 def v_progress_bar(c: cairo.Context, t: float, total_dur: float) -> None:
     """Subtle top safe-zone Reel pacing bar showing overall story progress."""
     frac = engine.clamp(t / max(0.1, total_dur))
     bw, bh = 700, 7
-    bx, by = (W - bw) / 2, 224
+    bx, by = (W - bw) / 2, 214
     engine.rrect(c, bx, by, bw, bh, 3.5)
     c.set_source_rgba(1.0, 1.0, 1.0, 0.22)
     c.fill()
@@ -1031,8 +1319,8 @@ def _load_caption_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFon
     return ImageFont.load_default()
 
 
-def v_word_captions(c: cairo.Context, word_chunks: list[dict[str, Any]], t: float) -> None:
-    """Render bold Poppins word-by-word kinetic subtitles cleanly above Instagram bottom UI."""
+def v_word_captions(c: cairo.Context, word_chunks: list[dict[str, Any]], t: float, has_floor_chars: bool = True) -> None:
+    """Render bold Poppins word-by-word kinetic subtitles with spring active-word pill."""
     chunk = next((ch for ch in word_chunks if ch["t0"] <= t <= ch["t1"]), None)
     if not chunk:
         return
@@ -1045,46 +1333,57 @@ def v_word_captions(c: cairo.Context, word_chunks: list[dict[str, Any]], t: floa
         if t >= w["t0"]:
             active_idx = idx
 
-    strip_w, strip_h = 940, 130
-    gap = 18
+    strip_w, strip_h = 940, 136
+    gap = 20
     font = _load_caption_font(46)
     widths: list[int] = []
     tmp = Image.new("RGBA", (strip_w, strip_h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(tmp)
+    fsize_used = 46
     for fsize in (46, 40, 34, 28):
+        fsize_used = fsize
         font = _load_caption_font(fsize)
         widths = [
             (lambda box: box[2] - box[0])(draw.textbbox((0, 0), w["text"], font=font, stroke_width=3))
             for w in words
         ]
         total_w = sum(widths) + gap * max(0, len(words) - 1)
-        if total_w <= strip_w - 64:
+        if total_w <= strip_w - 72:
             break
     else:
         total_w = sum(widths) + gap * max(0, len(words) - 1)
-    pad_x, pad_y = 28, 16
+
+    pad_x = 30
     pill_w = min(strip_w - 16, total_w + pad_x * 2)
     pill_x0 = (strip_w - pill_w) // 2
     draw.rounded_rectangle(
-        [pill_x0, 18, pill_x0 + pill_w, 18 + 68 + pad_y],
-        radius=20,
-        fill=(14, 16, 24, 205),
-        outline=(255, 255, 255, 45),
+        [pill_x0, 16, pill_x0 + pill_w, 16 + int(fsize_used * 1.48) + 20],
+        radius=22,
+        fill=(11, 14, 22, 218),
+        outline=(255, 255, 255, 52),
         width=2,
     )
 
     cur_x = (strip_w - total_w) // 2
-    text_y = 28
+    text_y = 26
     for idx, (w, w_px) in enumerate(zip(words, widths)):
         is_active = idx == active_idx
-        fill_col = (255, 218, 72, 255) if is_active else (248, 250, 255, 255)
+        if is_active:
+            draw.rounded_rectangle(
+                [cur_x - 8, text_y - 4, cur_x + w_px + 8, text_y + int(fsize_used * 1.18) + 4],
+                radius=12,
+                fill=(255, 216, 77, 46),
+                outline=(255, 216, 77, 130),
+                width=1,
+            )
+        fill_col = (255, 218, 72, 255) if is_active else (246, 249, 255, 255)
         draw.text(
             (cur_x, text_y),
             w["text"],
             font=font,
             fill=fill_col,
             stroke_width=3,
-            stroke_fill=(10, 12, 18, 240),
+            stroke_fill=(8, 10, 16, 245),
         )
         cur_x += w_px + gap
 
@@ -1100,6 +1399,7 @@ def v_word_captions(c: cairo.Context, word_chunks: list[dict[str, Any]], t: floa
     surf = cairo.ImageSurface.create_for_data(buf, cairo.FORMAT_ARGB32, strip_w, strip_h, strip_w * 4)
 
     c.save()
-    c.set_source_surface(surf, (W - strip_w) / 2, 1540)
+    y_dest = 1540 if has_floor_chars else 1350
+    c.set_source_surface(surf, (W - strip_w) / 2, y_dest)
     c.paint()
     c.restore()

@@ -16,6 +16,7 @@ from typing import Any
 import requests
 
 from config import OUTPUT_DIR, STATE_DIR, load_env, load_json, sanitize_err, save_json
+from fetch_media import enrich_episode_media
 
 HISTORY_PATH = STATE_DIR / "published_history.json"
 
@@ -42,6 +43,7 @@ VALID_BGS = {
 VALID_MOODS = {"dusk", "night", "day", "gold"}
 VALID_POSES = {"idle", "hips", "cross", "point", "shrug", "think", "wave", "up", "sad", "hold", "present"}
 VALID_EXPRS = {"neutral", "happy", "worried", "angry", "sly", "think", "sad", "shock"}
+VALID_TRANSITIONS = {"whip", "iris", "wipe_up", "dip"}
 VALID_ICONS = {
     "tree",
     "leaf",
@@ -209,27 +211,31 @@ Return a single JSON object with keys:
 - "beats": array of EXACTLY 5 objects with HIGH VISUAL VARIETY across beats:
   - "narration": string (10-16 words, spoken-friendly for TTS ONLY — avoid abbreviations like Rs./govt.; write "rupees", "crore", or "government")
   - "bg": choose the most fitting set per beat from ["bengaluru_vidhana", "bengaluru_blossom", "bengaluru_rain", "bengaluru_park", "bengaluru_lake", "bengaluru_metro", "street", "plain", "silhouette"]
-  - "mood": one of ["dusk", "night", "day", "gold"]
-  - "zoom": [1.0, 1.14] or [1.08, 1.0] (subtle push-in or pull-back variety)
-  - "chars": 0, 1, or 2 character dicts [{{"name": "<cast_key>", "x": 540, "scale": 1.48, "pose": "<pose>", "expr": "<expr>", "flip": false, "sil": false, "talk": [[0.15, 4.5]], "gestures": [[1.5, "<next_pose>"]], "expressions": [[1.5, "<next_expr>"]]}}]:
-    - Keep visual variety across beats! For example:
-      * Beat 1: dynamic bright hook scene with host waving/presenting (NEVER silhouette)
-      * Beat 2: 2 characters reacting together in FULL COLOR (sil=false on BOTH characters; left char x=290 scale=1.32 flip=false, right char x=790 scale=1.32 flip=true; avoid pose="point" on left char) OR host + data card
-      * Beat 3: closer framing (scale=1.60, x=540) with mid-beat gesture change
-      * Beat 4: "plain" bg with chars=[] and full-center visual card/qlist/gauge (y=860 for centered solo card)
-      * Beat 5: outdoor Bengaluru park/blossom/lake scene with warm closing CTA wave
-    - Valid poses: ["idle","hips","cross","point","shrug","think","wave","up","hold","present"]
-    - Valid exprs: ["neutral","happy","worried","angry","sly","think","sad","shock"]
-  - "overlays": 1 or 2 clean non-overlapping overlays kept strictly in UPPER ZONE (x between 280..760, y between 310..580 when characters are present; or y 520..1080 on plain bg — put a single plain-bg overlay around y=860 so it fills the center!):
-    Allowed overlay types:
-    - {{"type": "tag", "t0": 0.25, "x": 540, "y": 340, "title": "SHORT TITLE", "sub": "Bengaluru • {today_label}"}}
-    - {{"type": "bigword", "t0": 0.6, "x": 540, "y": 495, "text": "3-5 WORD HOOK", "size": 56, "color": "#ffd86b"}}
-    - {{"type": "stamp", "t0": 1.1, "x": 540, "y": 450, "text": "SHORT STAMP", "rot": -0.05}}
-    - {{"type": "caption", "t0": 0.25, "x": 540, "y": 380, "text": "Short clear takeaway line"}}
-    - {{"type": "icon", "t0": 0.25, "x": 540, "y": 500, "kind": "tree|leaf|drop|metro|heart|warning|shield|clock|money", "scale": 1.4}}
-    - {{"type": "gauge", "t0": 0.25, "x": 540, "y": 860, "title": "SHORT METRIC", "value": 13.8, "max_val": 21.3, "unit": " km", "label": "Progress / Status", "palette": "good|warn"}} (ONLY use "gauge" when value > 0 from the news fact; NEVER use value=0)
-    - {{"type": "qlist", "t0": 0.2, "x": 540, "y": 480, "title": "WHY IT MATTERS", "paper": true, "items": [{{"t": 0.4, "text": "Short bullet 1", "mark": "check"}}, {{"t": 1.3, "text": "Short bullet 2", "mark": "q"}}]}}
-    - {{"type": "speech", "char": "<cast_key>", "t0": 0.25, "dx": 0, "dy": -190, "text": "Short quote line"}}
+    - "mood": one of ["dusk", "night", "day", "gold"]
+    - "transition": one of ["whip", "iris", "wipe_up", "dip"]
+    - "zoom": [1.0, 1.14] or [1.08, 1.0] (subtle push-in or pull-back variety)
+    - "chars": 0, 1, or 2 character dicts [{{"name": "<cast_key>", "x": 540, "scale": 1.48, "pose": "<pose>", "expr": "<expr>", "flip": false, "sil": false, "talk": [[0.15, 4.5]], "gestures": [[1.5, "<next_pose>"]], "expressions": [[1.5, "<next_expr>"]]}}]:
+      - Keep visual variety across beats! For example:
+        * Beat 1: bright instant-hook scene (t0=0.0 source_pill & tag + host waving on right x=730 scale=1.38)
+        * Beat 2: Bengaluru live satellite map spotlight (chars=[], crisp top tag + animated map pin auto-attached)
+        * Beat 3: 2 characters reacting together in FULL COLOR (sil=false on BOTH; left x=290, right x=790, scale=1.32) with crisp glass_card above them
+        * Beat 4: "plain" dark slate bg with chars=[] and full-center visual chart (only when real numeric comparisons exist) or glass_card / gauge / qlist around y=820
+        * Beat 5: outdoor Bengaluru park/blossom/lake scene with warm closing CTA wave & @bengalurustoriess follow CTA
+      - Valid poses: ["idle","hips","cross","point","shrug","think","wave","up","hold","present"]
+      - Valid exprs: ["neutral","happy","worried","angry","sly","think","sad","shock"]
+    - "overlays": 1 or 2 clean non-overlapping overlays kept strictly in UPPER ZONE (x between 280..760, y between 340..540 when characters are present; or y 520..1080 on plain bg — put a single plain-bg overlay around y=820 so it fills the center!):
+      Allowed overlay types:
+      - {{"type": "source_pill", "t0": 0.0, "y": 256, "text": "{news_item['source']} · BENGALURU"}}
+      - {{"type": "tag", "t0": 0.0, "x": 540, "y": 360, "title": "SHORT TITLE", "sub": "Bengaluru • {today_label}"}}
+      - {{"type": "bigword", "t0": 0.35, "x": 540, "y": 500, "text": "3-5 WORD HOOK", "size": 56, "color": "#ffd86b"}}
+      - {{"type": "glass_card", "t0": 0.15, "x": 540, "y": 485, "title": "KEY TAKEAWAY", "accent": "ffd86b", "lines": ["Short bullet 1", "Short bullet 2"], "source": "{news_item['source']}"}}
+      - {{"type": "chart", "t0": 0.2, "x": 540, "y": 820, "title": "COMPARISON METRIC", "unit": " km", "source": "{news_item['source']}", "bars": [{{"label": "Existing", "value": 12.0}}, {{"label": "Target", "value": 24.0, "highlight": true}}]}} (ONLY use "chart" if values come strictly from verified facts above!)
+      - {{"type": "stamp", "t0": 1.1, "x": 540, "y": 460, "text": "SHORT STAMP", "rot": -0.05}}
+      - {{"type": "caption", "t0": 0.25, "x": 540, "y": 380, "text": "Short clear takeaway line"}}
+      - {{"type": "icon", "t0": 0.25, "x": 540, "y": 500, "kind": "tree|leaf|drop|metro|heart|warning|shield|clock|money", "scale": 1.4}}
+      - {{"type": "gauge", "t0": 0.25, "x": 540, "y": 820, "title": "SHORT METRIC", "value": 13.8, "max_val": 21.3, "unit": " km", "label": "Progress / Status", "palette": "good|warn"}} (ONLY use "gauge" when value > 0 from the news fact; NEVER use value=0)
+      - {{"type": "qlist", "t0": 0.2, "x": 540, "y": 480, "title": "WHY IT MATTERS", "paper": true, "items": [{{"t": 0.4, "text": "Short bullet 1", "mark": "check"}}, {{"t": 1.3, "text": "Short bullet 2", "mark": "q"}}]}}
+      - {{"type": "speech", "char": "<cast_key>", "t0": 0.25, "dx": 0, "dy": -190, "text": "Short quote line"}}
 """
 
     for model in TEXT_MODEL_CHAIN:
@@ -258,6 +264,22 @@ Return a single JSON object with keys:
         except Exception as e:
             print(f"[StoryGen] {model} failed ({sanitize_err(e)}); trying next...", flush=True)
     return None
+
+
+def _clip_words(text: str, max_len: int = 40) -> str:
+    """Shorten headline/bullet on word boundaries instead of slicing mid-word."""
+    clean = " ".join(str(text).split()).strip()
+    if len(clean) <= max_len:
+        return clean
+    out: list[str] = []
+    cur_len = 0
+    for word in clean.split(" "):
+        add = len(word) + (1 if out else 0)
+        if cur_len + add > max_len - 1:
+            break
+        out.append(word)
+        cur_len += add
+    return (" ".join(out) + "...") if out else clean[: max_len - 3] + "..."
 
 
 def _fallback_story(news_item: dict[str, str]) -> dict[str, Any]:
@@ -318,12 +340,13 @@ def _fallback_story(news_item: dict[str, str]) -> dict[str, Any]:
                 "narration": f"Here is a big update shaping Bengaluru right now: {headline}.",
                 "bg": bg_main,
                 "mood": "dusk",
+                "transition": "dip",
                 "zoom": [1.0, 1.12],
                 "chars": [
                     {
                         "name": "ananya",
-                        "x": 540,
-                        "scale": 1.52,
+                        "x": 730,
+                        "scale": 1.38,
                         "pose": "wave",
                         "expr": "happy",
                         "talk": [[0.15, 5.5]],
@@ -331,34 +354,37 @@ def _fallback_story(news_item: dict[str, str]) -> dict[str, Any]:
                     }
                 ],
                 "overlays": [
-                    {"type": "tag", "t0": 0.25, "x": 540, "y": 340, "title": "BENGALURU UPDATE", "sub": today_label},
-                    {"type": "bigword", "t0": 0.7, "x": 540, "y": 495, "text": "NAMMA BENGALURU", "size": 56, "color": "#ffd86b"},
+                    {"type": "source_pill", "t0": 0.0, "y": 256, "text": f"{news_item['source']} · BENGALURU"},
+                    {"type": "tag", "t0": 0.0, "x": 540, "y": 365, "title": "BENGALURU UPDATE", "sub": today_label},
+                    {"type": "bigword", "t0": 0.35, "x": 540, "y": 505, "text": "NAMMA BENGALURU", "size": 54, "color": "#ffd86b"},
                 ],
             },
             {
                 "narration": f"Reported today by {news_item['source']}, this development impacts citizens across neighborhoods.",
                 "bg": "bengaluru_vidhana" if bg_main != "bengaluru_vidhana" else "bengaluru_park",
                 "mood": "day",
+                "transition": "whip",
                 "zoom": [1.06, 1.0],
                 "chars": [
-                    {"name": "ananya", "x": 350, "scale": 1.34, "pose": "present", "expr": "happy", "talk": [[0.15, 5.0]]},
-                    {"name": "vikram", "x": 730, "scale": 1.34, "pose": "think", "expr": "think", "flip": True},
+                    {"name": "ananya", "x": 290, "scale": 1.32, "pose": "present", "expr": "happy", "talk": [[0.15, 5.0]]},
+                    {"name": "vikram", "x": 790, "scale": 1.32, "pose": "think", "expr": "think", "flip": True},
                 ],
                 "overlays": [
-                    {"type": "tag", "t0": 0.3, "x": 360, "y": 370, "title": "ANANYA", "sub": "Bengaluru local"},
-                    {"type": "icon", "t0": 0.65, "x": 730, "y": 400, "kind": icon_main, "scale": 1.25},
+                    {"type": "tag", "t0": 0.2, "x": 360, "y": 370, "title": "ANANYA", "sub": "Bengaluru local"},
+                    {"type": "icon", "t0": 0.55, "x": 730, "y": 400, "kind": icon_main, "scale": 1.25},
                 ],
             },
             {
                 "narration": "Balancing urban growth, clean lakes, and green corridors remains key for our city's future.",
                 "bg": "bengaluru_blossom",
                 "mood": "dusk",
-                "zoom": [1.0, 1.14],
+                "transition": "iris",
+                "zoom": [1.0, 1.12],
                 "chars": [
                     {
                         "name": "vikram",
-                        "x": 700,
-                        "scale": 1.56,
+                        "x": 720,
+                        "scale": 1.48,
                         "pose": "point",
                         "expr": "worried",
                         "flip": True,
@@ -368,17 +394,18 @@ def _fallback_story(news_item: dict[str, str]) -> dict[str, Any]:
                 ],
                 "overlays": [
                     {
-                        "type": "qlist",
-                        "t0": 0.2,
-                        "x": 450,
-                        "y": 465,
+                        "type": "glass_card",
+                        "t0": 0.15,
+                        "x": 470,
+                        "y": 480,
                         "title": "CITY IMPACT",
-                        "paper": True,
-                        "items": [
-                            {"t": 0.4, "text": "Greener urban spaces", "mark": "check"},
-                            {"t": 1.3, "text": "Cleaner air and lakes", "mark": "check"},
-                            {"t": 2.2, "text": "Timely execution?", "mark": "q"},
+                        "accent": "ffd86b",
+                        "lines": [
+                            "Greener urban corridors",
+                            "Cleaner lakes & neighborhood air",
+                            "Follow-through & timely delivery",
                         ],
+                        "source": news_item["source"],
                     }
                 ],
             },
@@ -386,30 +413,48 @@ def _fallback_story(news_item: dict[str, str]) -> dict[str, Any]:
                 "narration": "Every civic decision and conservation project shapes Bengaluru's livability over the coming decade.",
                 "bg": "plain",
                 "bg_args": {"a": "204a38", "b": "0d1b18"},
+                "transition": "wipe_up",
                 "chars": [],
                 "overlays": [
-                    {"type": "icon", "t0": 0.2, "x": 540, "y": 510, "kind": icon_main, "scale": 1.65},
-                    {"type": "bigword", "t0": 0.85, "x": 540, "y": 820, "text": "PROTECT OUR CITY", "size": 60, "color": "#ffd86b"},
+                    {"type": "icon", "t0": 0.15, "x": 540, "y": 460, "kind": icon_main, "scale": 1.55},
+                    {
+                        "type": "glass_card",
+                        "t0": 0.25,
+                        "x": 540,
+                        "y": 820,
+                        "title": "WHY IT MATTERS",
+                        "accent": "4ee0a6",
+                        "lines": [
+                            _clip_words(headline, 40),
+                            "Affects daily commute & green cover",
+                        ],
+                        "source": news_item["source"],
+                    },
                 ],
             },
             {
                 "narration": "What do you think Bengaluru needs most right now? Share your view in the comments.",
                 "bg": "bengaluru_lake",
                 "mood": "dusk",
+                "transition": "dip",
                 "zoom": [1.02, 1.10],
                 "chars": [
-                    {"name": "ananya", "x": 540, "scale": 1.50, "pose": "wave", "expr": "happy", "talk": [[0.15, 5.0]]}
+                    {"name": "ananya", "x": 540, "scale": 1.48, "pose": "wave", "expr": "happy", "talk": [[0.15, 5.0]]}
                 ],
                 "overlays": [
-                    {"type": "caption", "t0": 0.25, "x": 540, "y": 370, "text": "What does Bengaluru need next?"},
-                    {"type": "stamp", "t0": 1.3, "x": 540, "y": 515, "text": "COMMENT BELOW", "rot": -0.04},
+                    {"type": "caption", "t0": 0.2, "x": 540, "y": 370, "text": "Follow @bengalurustoriess for daily updates"},
+                    {"type": "stamp", "t0": 1.0, "x": 540, "y": 515, "text": "COMMENT BELOW", "rot": -0.04},
                 ],
             },
         ],
     }
 
 
-def _sanitize_story(raw: dict[str, Any], news_item: dict[str, str]) -> dict[str, Any]:
+def _sanitize_story(
+    raw: dict[str, Any],
+    news_item: dict[str, str],
+    media_bundle: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Validate and clamp all AI-generated story fields so rendering never fails or overlaps."""
     story = dict(raw)
     story["slug"] = news_item["slug"]
@@ -445,12 +490,18 @@ def _sanitize_story(raw: dict[str, Any], news_item: dict[str, str]) -> dict[str,
     story["cast"] = clean_cast
     default_char = next(iter(clean_cast))
 
+    photos = list((media_bundle or {}).get("photos") or [])
+    map_info = (media_bundle or {}).get("map")
+    default_transitions = ["dip", "whip", "iris", "wipe_up", "dip"]
+
     clean_beats = []
     for idx, b in enumerate(story.get("beats", [])[:6]):
         if not isinstance(b, dict) or not str(b.get("narration", "")).strip():
             continue
         bg = b.get("bg") if b.get("bg") in VALID_BGS else "bengaluru_park"
         mood = b.get("mood") if b.get("mood") in VALID_MOODS else "dusk"
+        transition = b.get("transition") if b.get("transition") in VALID_TRANSITIONS else default_transitions[min(idx, 4)]
+
         chars = []
         raw_chars = (b.get("chars") or [])[:2]
         is_pair = len(raw_chars) == 2
@@ -504,16 +555,16 @@ def _sanitize_story(raw: dict[str, Any], news_item: dict[str, str]) -> dict[str,
                 }
             )
         has_chars = len(chars) > 0
-        raw_ovs = [ov for ov in (b.get("overlays") or [])[:2] if isinstance(ov, dict)]
+        raw_ovs = [ov for ov in (b.get("overlays") or [])[:3] if isinstance(ov, dict)]
         overlays = []
         for ov_idx, ov in enumerate(raw_ovs):
             otype = ov.get("type")
-            max_y = 580 if has_chars else 1120
-            default_oy = (840 if len(raw_ovs) == 1 else (560 if ov_idx == 0 else 960)) if not has_chars else 420
+            max_y = 560 if has_chars else 1120
+            default_oy = (820 if len(raw_ovs) == 1 else (520 if ov_idx == 0 else 880)) if not has_chars else 420
             oy_raw = float(ov.get("y", default_oy))
-            if not has_chars and len(raw_ovs) == 1 and oy_raw < 680:
-                oy_raw = 860.0
-            oy = max(310, min(max_y, oy_raw))
+            if not has_chars and len(raw_ovs) == 1 and oy_raw < 680 and otype not in ("tag", "source_pill"):
+                oy_raw = 820.0
+            oy = max(256 if otype == "source_pill" else 340, min(max_y, oy_raw))
             ox = max(280, min(780, float(ov.get("x", 540))))
             clean_ov = dict(ov)
             clean_ov["x"] = ox
@@ -521,18 +572,60 @@ def _sanitize_story(raw: dict[str, Any], news_item: dict[str, str]) -> dict[str,
             clean_ov["t0"] = float(ov.get("t0", 0.25))
             if otype == "icon" and clean_ov.get("kind") not in VALID_ICONS:
                 clean_ov["kind"] = "tree"
-            if otype == "gauge":
+            elif otype == "source_pill":
+                clean_ov["y"] = 256.0
+                clean_ov["text"] = str(clean_ov.get("text", f"{news_item['source']} · BENGALURU"))[:36]
+            elif otype == "glass_card":
+                clean_ov["title"] = str(clean_ov.get("title", "KEY TAKEAWAY"))[:32]
+                lines_clean = [_clip_words(str(ln).strip(), 42) for ln in (clean_ov.get("lines") or []) if str(ln).strip()][:3]
+                clean_ov["lines"] = lines_clean or [_clip_words(news_item["headline"], 42)]
+                clean_ov["w"] = min(760.0, float(clean_ov.get("w", 720)))
+                clean_ov["y"] = max(360.0, min(500.0 if has_chars else 860.0, oy))
+                clean_ov["accent"] = str(clean_ov.get("accent", "ffd86b")).lstrip("#")
+                clean_ov["source"] = str(clean_ov.get("source", news_item["source"]))[:36]
+            elif otype == "chart":
+                valid_bars = []
+                for bar in (clean_ov.get("bars") or [])[:4]:
+                    if isinstance(bar, dict):
+                        try:
+                            val = float(bar.get("value", 0))
+                        except (TypeError, ValueError):
+                            val = 0.0
+                        if val > 0:
+                            valid_bars.append({
+                                "label": str(bar.get("label", "Metric"))[:12],
+                                "value": val,
+                                "highlight": bool(bar.get("highlight", False)),
+                            })
+                if len(valid_bars) >= 2:
+                    clean_ov["bars"] = valid_bars
+                    clean_ov["title"] = str(clean_ov.get("title", "IMPACT OVERVIEW"))[:32]
+                    clean_ov["unit"] = str(clean_ov.get("unit", ""))[:8]
+                    clean_ov["source"] = str(clean_ov.get("source", news_item["source"]))[:36]
+                    clean_ov["y"] = max(460.0, min(530.0 if has_chars else 830.0, oy))
+                else:
+                    clean_ov = {
+                        "type": "glass_card",
+                        "t0": clean_ov["t0"],
+                        "x": ox,
+                        "y": 500.0 if has_chars else 820.0,
+                        "title": str(clean_ov.get("title", "CITY UPDATE"))[:32],
+                        "lines": [_clip_words(news_item["headline"], 42), f"Reported by {news_item['source']}"],
+                        "accent": "ffd86b",
+                        "source": news_item["source"],
+                    }
+            elif otype == "gauge":
                 g_val = float(clean_ov.get("value", 70))
                 if g_val <= 0:
-                    # Replace an empty 0% gauge with an engaging bold status card instead of an empty grey arc
                     clean_ov = {
-                        "type": "card",
+                        "type": "glass_card",
                         "t0": clean_ov["t0"],
                         "x": ox,
                         "y": oy,
-                        "title": str(clean_ov.get("title", "CITY UPDATE"))[:28],
-                        "lines": [str(clean_ov.get("label", "Status Under Review"))[:34], "Action Awaited"],
-                        "paper": True,
+                        "title": str(clean_ov.get("title", "CITY UPDATE"))[:32],
+                        "lines": [str(clean_ov.get("label", "Status Under Review"))[:40], "Action Awaited"],
+                        "accent": "ffd86b",
+                        "source": news_item["source"],
                     }
                 else:
                     clean_ov["title"] = str(clean_ov.get("title", "CITY METRIC"))[:28]
@@ -541,7 +634,7 @@ def _sanitize_story(raw: dict[str, Any], news_item: dict[str, str]) -> dict[str,
                     clean_ov["unit"] = str(clean_ov.get("unit", "%"))[:8]
                     clean_ov["label"] = str(clean_ov.get("label", ""))[:30]
                     clean_ov["palette"] = clean_ov.get("palette") if clean_ov.get("palette") in ("good", "warn") else "good"
-            if otype == "speech":
+            elif otype == "speech":
                 clean_ov["char"] = clean_ov.get("char") if clean_ov.get("char") in clean_cast else default_char
                 clean_ov["dy"] = min(-175, float(clean_ov.get("dy", -190)))
             overlays.append(clean_ov)
@@ -550,42 +643,107 @@ def _sanitize_story(raw: dict[str, Any], news_item: dict[str, str]) -> dict[str,
         if isinstance(zoom_raw, (list, tuple)) and len(zoom_raw) == 2:
             zoom = [max(0.95, min(1.2, float(zoom_raw[0]))), max(0.95, min(1.2, float(zoom_raw[1])))]
         else:
-            zoom = [1.0, 1.14] if idx % 2 == 0 else [1.10, 1.0]
+            zoom = [1.0, 1.12] if idx % 2 == 0 else [1.08, 1.0]
 
         beat_obj: dict[str, Any] = {
             "narration": str(b["narration"]).strip(),
             "bg": bg,
             "mood": mood,
+            "transition": transition,
             "zoom": zoom,
             "chars": chars,
             "overlays": overlays,
         }
         if bg == "plain":
             beat_obj["bg_args"] = b.get("bg_args") or {"a": "204a38", "b": "0d1b18"}
+
+        # Beat 0: Frame 0 instant hook (t0=0.0 source_pill + tag) + hero real Bengaluru photo
+        if idx == 0:
+            if photos:
+                beat_obj["bg_image"] = photos[0]["path"]
+                beat_obj["bg_credit"] = photos[0]["credit"]
+                if len(beat_obj["chars"]) == 1:
+                    beat_obj["chars"][0]["x"] = max(700.0, float(beat_obj["chars"][0]["x"]))
+                    beat_obj["chars"][0]["scale"] = min(1.42, float(beat_obj["chars"][0]["scale"]))
+            has_pill = any(o.get("type") == "source_pill" for o in beat_obj["overlays"])
+            if not has_pill:
+                beat_obj["overlays"].insert(0, {
+                    "type": "source_pill",
+                    "t0": 0.0,
+                    "x": 540,
+                    "y": 256,
+                    "text": f"{news_item['source']} · BENGALURU",
+                })
+            for o in beat_obj["overlays"]:
+                if o.get("type") == "source_pill":
+                    o["t0"] = 0.0
+                    o["y"] = 256.0
+                elif o.get("type") == "tag":
+                    o["t0"] = 0.0
+                    o["y"] = max(360.0, float(o.get("y", 365.0)))
+                elif o.get("type") == "bigword":
+                    o["y"] = max(495.0, float(o.get("y", 505.0)))
+
+        # Beat 1: Grounded Bengaluru Satellite Map spotlight with concentric radar pin
+        elif idx == 1 and map_info:
+            beat_obj["bg_image"] = map_info["path"]
+            beat_obj["bg_credit"] = map_info["credit"]
+            beat_obj["focus"] = [float(map_info["pin_x"]), float(map_info["pin_y"])]
+            beat_obj["zoom"] = [1.0, 1.06]
+            beat_obj["transition"] = "whip"
+            beat_obj["chars"] = []
+            beat_obj["overlays"] = [
+                {
+                    "type": "tag",
+                    "t0": 0.06,
+                    "x": 540,
+                    "y": 355,
+                    "title": "LOCATION SPOTLIGHT",
+                    "sub": str(map_info["label"])[:32],
+                },
+                {
+                    "type": "map_pin",
+                    "t0": 0.18,
+                    "x": float(map_info["pin_x"]),
+                    "y": float(map_info["pin_y"]),
+                    "pin_x": float(map_info["pin_x"]),
+                    "pin_y": float(map_info["pin_y"]),
+                    "label": str(map_info["label"]),
+                    "sub": "Bengaluru · Live Map",
+                    "credit": "",
+                },
+            ]
+
+        # Beat 2: Secondary real Bengaluru photo when available (unless Beat 2 is an explicit plain card)
+        elif idx == 2 and len(photos) >= 2 and beat_obj["bg"] != "plain":
+            beat_obj["bg_image"] = photos[1]["path"]
+            beat_obj["bg_credit"] = photos[1]["credit"]
+
         clean_beats.append(beat_obj)
 
     if len(clean_beats) < 4:
-        return _fallback_story(news_item) | {
-            "slug": news_item["slug"],
-            "news_headline": news_item["headline"],
-            "news_source": news_item["source"],
-            "news_url": news_item.get("link", ""),
-            "news_category": news_item.get("category", "env"),
-        }
+        fb = _fallback_story(news_item)
+        return _sanitize_story(fb, news_item, media_bundle=media_bundle)
     story["beats"] = clean_beats
     return story
 
 
 def create_bengaluru_episode(slot: str = "morning", out_dir: Path | None = None) -> dict[str, Any]:
-    """Fetch fresh Bengaluru news, synthesize story.json, and write into episode directory."""
+    """Fetch fresh Bengaluru news, enrich real map/photos, synthesize story.json, and write into episode dir."""
     load_env()
     news_item = pick_fresh_bengaluru_news(slot=slot)
     today = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d")
     ep_dir = out_dir or (OUTPUT_DIR / f"{today}_{slot}_{news_item['slug'][:36]}")
     ep_dir.mkdir(parents=True, exist_ok=True)
 
+    media_bundle: dict[str, Any] = {"photos": [], "map": None}
+    try:
+        media_bundle = enrich_episode_media(news_item["headline"], ep_dir)
+    except Exception as e:
+        print(f"[MediaEnrich] Skipping real media fallback ({sanitize_err(e)})", flush=True)
+
     ai_story = _call_gemini_for_story(news_item, slot=slot)
-    story = _sanitize_story(ai_story or _fallback_story(news_item), news_item)
+    story = _sanitize_story(ai_story or _fallback_story(news_item), news_item, media_bundle=media_bundle)
 
     save_json(ep_dir / "topic.json", news_item)
     save_json(ep_dir / "story.json", story)
@@ -593,6 +751,8 @@ def create_bengaluru_episode(slot: str = "morning", out_dir: Path | None = None)
         "episode_dir": str(ep_dir),
         "news": news_item,
         "used_ai": ai_story is not None,
+        "media_photos": len(media_bundle.get("photos") or []),
+        "has_map": media_bundle.get("map") is not None,
         "beats": len(story["beats"]),
     }
 

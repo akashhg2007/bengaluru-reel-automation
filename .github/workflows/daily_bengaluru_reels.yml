@@ -138,6 +138,8 @@ jobs:
           name: bengaluru-reel-${{ github.run_number }}
           path: |
             output/*/qc.png
+            output/*/frame0.png
+            output/*/qa_report.json
             output/*/story.json
             output/*/upload_receipt.json
             output/*/reel.mp4

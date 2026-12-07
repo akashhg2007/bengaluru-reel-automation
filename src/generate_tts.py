@@ -141,30 +141,85 @@ def align_audio_sentences(audio_path: Path, sentences: list[str]) -> list[dict[s
     ]
 
 
+_UNIT_WORDS = {
+    "km", "kms", "crore", "crores", "lakh", "lakhs", "trees", "lanes", "percent",
+    "mm", "cm", "m", "hr", "hrs", "am", "pm", "days", "years", "wards", "stops",
+    "stations", "litres", "tonnes", "megawatts", "buses", "trains",
+}
+
+
 def build_word_chunks(aligned: list[dict[str, Any]], words_per_chunk: int = 3) -> list[dict[str, Any]]:
-    """Distribute beat speech spans cleanly into 3-word karaoke chunks for Reels subtitles."""
+    """Distribute beat speech spans into clause-aware, unit-preserving 2-3 word karaoke chunks."""
     chunks: list[dict[str, Any]] = []
     for seg in aligned:
         t0 = float(seg["t0"]) + 0.04
         t1 = max(t0 + 0.25, float(seg["t1"]) - 0.06)
-        raw_words = [w.strip() for w in str(seg.get("text", "")).split() if w.strip()]
+        raw_words = [w.strip() for w in str(seg.get("text", "")).replace("—", " ").split() if w.strip()]
         if not raw_words:
             continue
 
         # Weight word duration by spoken length plus a subtle pause boost after punctuation
-        weights = [max(2.0, len(re.sub(r"[^A-Za-z0-9]", "", w)) + (2.5 if w[-1:] in ",.;:?!" else 0.0)) for w in raw_words]
+        weights = [max(2.0, len(re.sub(r"[^A-Za-z0-9]", "", w)) + (2.8 if w[-1:] in ",.;:?!" else 0.0)) for w in raw_words]
         total_w = sum(weights)
         span = t1 - t0
         cur_t = t0
         timed_words: list[dict[str, Any]] = []
         for w, wt in zip(raw_words, weights):
             w_dur = span * (wt / total_w)
-            timed_words.append({"text": w.upper(), "t0": round(cur_t, 3), "t1": round(cur_t + w_dur, 3)})
+            timed_words.append({"text": w.upper(), "raw": w, "t0": round(cur_t, 3), "t1": round(cur_t + w_dur, 3)})
             cur_t += w_dur
 
-        for i in range(0, len(timed_words), words_per_chunk):
-            group = timed_words[i : i + words_per_chunk]
-            chunks.append({"t0": group[0]["t0"], "t1": group[-1]["t1"], "words": group})
+        def _is_num(tok: str) -> bool:
+            cleaned = re.sub(r"[^A-Za-z0-9.%]", "", tok)
+            return bool(cleaned) and any(ch.isdigit() for ch in cleaned)
+
+        group: list[dict[str, Any]] = []
+        for idx, item in enumerate(timed_words):
+            next_bare = re.sub(r"[^a-z]", "", timed_words[idx + 1]["raw"].lower()) if idx + 1 < len(timed_words) else ""
+            # Avoid splitting "13.76 km" or "315.55 crore" across chunk boundary
+            if (
+                group
+                and len(group) == words_per_chunk - 1
+                and _is_num(item["raw"])
+                and next_bare in _UNIT_WORDS
+            ):
+                chunks.append({
+                    "t0": group[0]["t0"],
+                    "t1": group[-1]["t1"],
+                    "words": [{"text": g["text"], "t0": g["t0"], "t1": g["t1"]} for g in group],
+                })
+                group = []
+
+            group.append(item)
+            char_len = sum(len(g["text"]) for g in group) + max(0, len(group) - 1)
+            ends_clause = item["raw"][-1:] in ",.;:?!"
+            next_is_unit_for_cur = (
+                len(group) <= words_per_chunk
+                and _is_num(item["raw"])
+                and next_bare in _UNIT_WORDS
+                and char_len + len(next_bare) + 1 <= 21
+            )
+            if not next_is_unit_for_cur and (ends_clause or len(group) >= words_per_chunk or char_len >= 18):
+                chunks.append({
+                    "t0": group[0]["t0"],
+                    "t1": group[-1]["t1"],
+                    "words": [{"text": g["text"], "t0": g["t0"], "t1": g["t1"]} for g in group],
+                })
+                group = []
+
+        if group:
+            chunks.append({
+                "t0": group[0]["t0"],
+                "t1": group[-1]["t1"],
+                "words": [{"text": g["text"], "t0": g["t0"], "t1": g["t1"]} for g in group],
+            })
+
+    # Clamp non-overlapping bounds while preserving >= 0.08s visibility per chunk
+    for i, ch in enumerate(chunks):
+        if i > 0 and ch["t0"] < chunks[i - 1]["t1"]:
+            ch["t0"] = round(chunks[i - 1]["t1"], 3)
+        if ch["t1"] < ch["t0"] + 0.08:
+            ch["t1"] = round(ch["t0"] + 0.08, 3)
     return chunks
 
 

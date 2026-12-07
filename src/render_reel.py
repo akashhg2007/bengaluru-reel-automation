@@ -29,25 +29,26 @@ def _env(n: int, a: float = 0.003, dec: float = 8.0) -> np.ndarray:
     return np.minimum(1.0, t / a) * np.exp(-t * dec)
 
 
-def _synth_sound(kind: str, rng: np.random.Generator) -> np.ndarray:
+def _synth_sound(kind: str, rng: np.random.Generator, pitch: float = 1.0) -> np.ndarray:
     if kind == "pop":
         n = int(0.12 * SR)
         t = np.arange(n) / SR
-        f = 900 * np.exp(-t * 25) + 300
-        return 0.5 * np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(n, 0.002, 30)
+        f = 860 * pitch * np.exp(-t * 25) + 290 * pitch
+        return 0.45 * np.sin(2 * np.pi * np.cumsum(f) / SR) * _env(n, 0.002, 30)
     if kind == "whoosh":
-        n = int(0.45 * SR)
+        n = int(0.42 * SR)
         x = rng.standard_normal(n)
         t = np.arange(n) / SR
-        y = np.convolve(x, np.ones(30) / 30, "same")
-        e = np.sin(np.pi * t / 0.45) ** 2
-        return 0.35 * y * e / max(np.abs(y).max(), 1e-6)
+        win = int(max(12, min(48, round(26 / max(0.7, pitch)))))
+        y = np.convolve(x, np.ones(win) / win, "same")
+        e = np.sin(np.pi * t / 0.42) ** 2
+        return 0.34 * y * e / max(np.abs(y).max(), 1e-6)
     if kind == "swish":
-        n = int(0.28 * SR)
+        n = int(0.24 * SR)
         x = rng.standard_normal(n)
         y = x - np.convolve(x, np.ones(8) / 8, "same")
         t = np.arange(n) / SR
-        return 0.14 * y * np.sin(np.pi * t / 0.28) ** 2
+        return 0.13 * y * np.sin(np.pi * t / 0.24) ** 2
     if kind == "thud":
         n = int(0.35 * SR)
         t = np.arange(n) / SR
@@ -100,11 +101,16 @@ def _overlay_sfx_events(beat_t0: float, beat_dur: float, ov: dict[str, Any]) -> 
         "bigword": "boom",
         "caption": "swish",
         "card": "paper",
+        "glass_card": "swish",
+        "chart": "swish",
+        "map_pin": "pop",
+        "source_pill": "tick",
         "counter": "coins",
         "gauge": "ding",
     }
     if kind in map_simple:
-        events.append((beat_t0 + t0, map_simple[kind]))
+        # Land SFX 1 frame (+0.035s) after visual onset per sound.md
+        events.append((beat_t0 + t0 + 0.035, map_simple[kind]))
     elif kind == "speech":
         events.append((beat_t0 + t0, "pop"))
         txt = ov.get("text", "")
@@ -140,7 +146,8 @@ def build_sfx_wav(beats: list[dict[str, Any]], total_dur: float, out_wav: Path) 
         if key in seen or ts < 0 or ts >= total_dur:
             continue
         seen.add(key)
-        s = _synth_sound(kind, rng)
+        # Rotate pitch/timbre slightly so consecutive hits never sound robotic
+        s = _synth_sound(kind, rng, pitch=float(rng.uniform(0.90, 1.12)))
         i = int(ts * SR)
         end = min(len(track), i + len(s))
         track[i:end] += s[: end - i]
@@ -157,17 +164,18 @@ def build_sfx_wav(beats: list[dict[str, Any]], total_dur: float, out_wav: Path) 
 
 
 def build_music_wav(total_dur: float, category: str, out_wav: Path) -> Path:
-    """Synthesize a warm copyright-safe lo-fi ambient music bed for Reels."""
+    """Synthesize a warm phone-speaker-audible lo-fi ambient music bed with subtle percussive pulse."""
     n_samples = max(SR, int((total_dur + 0.6) * SR))
     t = np.arange(n_samples, dtype=np.float64) / SR
     bed = np.zeros(n_samples, dtype=np.float64)
+    rng = np.random.default_rng(42)
 
-    # Warm uplifting progression: Fmaj7 -> Em7 -> Dm7 -> Cmaj7 (2.0s per chord)
+    # Mid-range chord voicings (220..660 Hz) so mobile speakers carry harmonic warmth
     chords = (
-        (174.61, 220.00, 261.63, 329.63),
-        (164.81, 196.00, 246.94, 293.66),
-        (146.83, 174.61, 220.00, 261.63),
-        (130.81, 164.81, 196.00, 246.94),
+        (220.00, 261.63, 329.63, 440.00),
+        (196.00, 246.94, 293.66, 392.00),
+        (174.61, 220.00, 261.63, 349.23),
+        (196.00, 261.63, 329.63, 392.00),
     )
     bar_sec = 2.0
     bar_samples = int(bar_sec * SR)
@@ -177,34 +185,37 @@ def build_music_wav(total_dur: float, category: str, out_wav: Path) -> Path:
         i1 = min(n_samples, i0 + bar_samples)
         lt = (np.arange(i1 - i0, dtype=np.float64)) / SR
         chord = chords[b_idx % len(chords)]
-        bar_env = np.minimum(1.0, lt / 0.14) * np.minimum(1.0, np.maximum(0.0, (bar_sec - lt) / 0.18))
+        bar_env = np.minimum(1.0, lt / 0.12) * np.minimum(1.0, np.maximum(0.0, (bar_sec - lt) / 0.16))
         pad = np.zeros_like(lt)
         for freq in chord:
-            pad += 0.14 * np.sin(2 * np.pi * freq * lt) + 0.025 * np.sin(2 * np.pi * (freq * 2.0) * lt)
-        # Warm low bass root
-        pad += 0.18 * np.sin(2 * np.pi * (chord[0] * 0.5) * lt)
+            pad += 0.14 * np.sin(2 * np.pi * freq * lt) + 0.04 * np.sin(2 * np.pi * (freq * 2.0) * lt)
+        pad += 0.12 * np.sin(2 * np.pi * (chord[0] * 0.75) * lt)
         bed[i0:i1] += pad * bar_env
 
-    # Delicate marimba/kalimba pulse every 0.5s for rhythmic momentum
+    # Kalimba/marimba melody (523..1046 Hz) + soft shaker on 0.34s (~88 BPM) groove
     motif = (523.25, 659.25, 587.33, 783.99, 659.25, 523.25, 587.33, 440.00)
     if category == "civic":
         motif = (523.25, 659.25, 783.99, 659.25, 880.00, 783.99, 659.25, 587.33)
-    step_sec = 0.5
+    step_sec = 0.34
     step_samples = int(step_sec * SR)
     for s_idx in range(n_samples // step_samples):
         i0 = s_idx * step_samples
-        i1 = min(n_samples, i0 + int(0.45 * SR))
+        i1 = min(n_samples, i0 + int(0.32 * SR))
         lt = np.arange(i1 - i0, dtype=np.float64) / SR
         f = motif[s_idx % len(motif)]
-        pluck = 0.09 * np.sin(2 * np.pi * f * lt) * np.minimum(1.0, lt / 0.006) * np.exp(-lt * 8.0)
+        pluck = 0.08 * np.sin(2 * np.pi * f * lt) * np.minimum(1.0, lt / 0.005) * np.exp(-lt * 9.5)
+        # Soft muffled brush shaker on off-beats
+        if s_idx % 2 == 1:
+            n_sh = min(len(lt), int(0.045 * SR))
+            sh = (rng.standard_normal(n_sh) - np.convolve(rng.standard_normal(n_sh), np.ones(6) / 6, "same")) * np.exp(-lt[:n_sh] * 70)
+            pluck[:n_sh] += 0.025 * sh
         bed[i0:i1] += pluck
 
-    # Smooth fade-in and fade-out + safe normalization
-    fade_in = np.minimum(1.0, t / 0.5)
-    fade_out = np.minimum(1.0, np.maximum(0.0, (total_dur - t) / 1.4))
+    fade_in = np.minimum(1.0, t / 0.4)
+    fade_out = np.minimum(1.0, np.maximum(0.0, (total_dur - t) / 1.5))
     bed *= fade_in * fade_out
     peak = max(float(np.max(np.abs(bed))), 1e-6)
-    bed = (bed / peak) * 0.45
+    bed = (bed / peak) * 0.50
 
     out_wav.parent.mkdir(parents=True, exist_ok=True)
     with wave.open(str(out_wav), "w") as w:
@@ -262,8 +273,10 @@ def _draw_overlay(
     chars_by_id: dict[str, dict[str, Any]],
 ) -> None:
     kind = ov.get("type")
-    t0 = float(ov.get("t0", 0.2))
-    t1 = float(ov.get("t1", max(t0 + 1.0, dur - 0.15)))
+    t0_raw = float(ov.get("t0", 0.2))
+    # Ensure frame-0 hook badges (t0 <= 0.0) are already popped in cleanly at full scale on frame 0
+    t0 = -0.32 if t0_raw <= 0.0 else t0_raw
+    t1 = float(ov.get("t1", max(t0_raw + 1.0, dur - 0.15)))
     x = float(ov.get("x", 540))
     y = float(ov.get("y", 420))
 
@@ -322,6 +335,46 @@ def _draw_overlay(
             ov.get("label", ""),
             ov.get("palette", "good"),
         )
+    elif kind == "glass_card":
+        ve.v_glass_card(
+            c,
+            lt,
+            t0,
+            x,
+            y,
+            ov.get("title", "BENGALURU UPDATE"),
+            ov.get("lines", []),
+            w=float(ov.get("w", 760)),
+            accent_hex=str(ov.get("accent", "ffd86b")),
+            source=str(ov.get("source", "")),
+            t1=ov.get("t1"),
+        )
+    elif kind == "chart":
+        ve.v_chart(
+            c,
+            lt,
+            t0,
+            x,
+            y,
+            ov.get("title", "IMPACT OVERVIEW"),
+            ov.get("bars", []),
+            unit=str(ov.get("unit", "")),
+            source=str(ov.get("source", "")),
+            t1=ov.get("t1"),
+        )
+    elif kind == "map_pin":
+        ve.v_map_pin(
+            c,
+            lt,
+            t0,
+            float(ov.get("pin_x", x)),
+            float(ov.get("pin_y", y)),
+            str(ov.get("label", "BENGALURU")),
+            sub=str(ov.get("sub", "Live Location")),
+            credit=str(ov.get("credit", "© Esri, Maxar, Earthstar Geographics")),
+        )
+    elif kind == "source_pill":
+        ve.v_source_pill(c, lt, t0, str(ov.get("text", "BENGALURU VERIFIED")), y=float(ov.get("y", 256)))
     elif kind == "icon":
         ve.v_icon(c, lt, t0, x, y, ov["kind"], s=float(ov.get("scale", 1.0)), t1=ov.get("t1"))
     elif kind == "speech":
@@ -427,12 +480,30 @@ def _render_frame(
         bg_img_data = b.get("bg_image_data")
         if bg_img_data:
             c.save()
-            cam(0.7)
+            cam(0.75)
             c.set_source_surface(bg_img_data[0], 0, 0)
             c.paint()
             c.restore()
-            c.set_source_rgba(0.06, 0.04, 0.09, 0.22)
-            c.paint()
+            # Editorial dark gradient scrim for crisp contrast over real photography/maps (per overlays.md)
+            scrim = cairo.LinearGradient(0, 0, 0, ve.H)
+            scrim.add_color_stop_rgba(0.0, 0.03, 0.05, 0.10, 0.62)
+            scrim.add_color_stop_rgba(0.45, 0.03, 0.05, 0.10, 0.34)
+            scrim.add_color_stop_rgba(1.0, 0.03, 0.05, 0.10, 0.82)
+            c.rectangle(0, 0, ve.W, ve.H)
+            c.set_source(scrim)
+            c.fill()
+            bg_credit = str(b.get("bg_credit", "")).strip()
+            if bg_credit:
+                cred_y = 1436 if b["chars_resolved"] else 1468
+                c.save()
+                ve.engine.rrect(c, 92, cred_y, min(520, len(bg_credit) * 11 + 36), 30, 9)
+                c.set_source_rgba(0.04, 0.06, 0.10, 0.70)
+                c.fill()
+                ve.engine.font(c, 16, False)
+                c.move_to(108, cred_y + 21)
+                c.set_source_rgba(0.84, 0.88, 0.94, 0.90)
+                c.show_text(bg_credit[:42])
+                c.restore()
         else:
             bg_name = b.get("bg", "street")
             bg_fn = ve.VSETS.get(bg_name, ve.vset_street)
@@ -465,18 +536,48 @@ def _render_frame(
         c.restore()
 
     if word_chunks:
-        ve.v_word_captions(c, word_chunks, t)
+        ve.v_word_captions(c, word_chunks, t, has_floor_chars=bool(b["chars_resolved"]))
     ve.v_progress_bar(c, t, total_dur)
 
-    # Shot transitions + closing fade-out (keep frame 0 vibrant for instant hook & Reel covers)
-    fade = 0.0
+    # Multi-style transitions with a cause (motion.md) — frame 0 stays 100% bright
+    tr_kind = b.get("transition", "dip")
     if b is not beats[0]:
-        fade = max(fade, (1.0 - ve.engine.ease(lt / 0.25)) * 0.85)
-    if b is not beats[-1]:
-        fade = max(fade, ve.engine.ease((lt - (dur - 0.20)) / 0.20) * 0.85)
-    fade = max(fade, ve.engine.ease((t - (total_dur - 0.6)) / 0.6))
-    if fade > 0:
-        c.set_source_rgba(0, 0, 0, fade)
+        if tr_kind == "iris" and lt < 0.26:
+            rad = 90.0 + ve.ease_expo_out(lt / 0.26) * 1260.0
+            c.save()
+            c.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+            c.rectangle(0, 0, ve.W, ve.H)
+            c.new_sub_path()
+            c.arc(ve.W / 2, ve.H * 0.48, rad, 0, math.tau)
+            c.set_source_rgba(0.04, 0.05, 0.10, 0.92 * (1.0 - lt / 0.26))
+            c.fill()
+            c.restore()
+        elif tr_kind == "wipe_up" and lt < 0.22:
+            slide = ve.ease_expo_out(lt / 0.22)
+            c.save()
+            c.rectangle(0, 0, ve.W, ve.H * (1.0 - slide))
+            c.set_source_rgba(0.05, 0.07, 0.13, 0.88)
+            c.fill()
+            c.restore()
+        elif tr_kind == "whip" and lt < 0.18:
+            slide = ve.ease_expo_out(lt / 0.18)
+            c.save()
+            c.rectangle(ve.W * slide, 0, ve.W * (1.0 - slide), ve.H)
+            c.set_source_rgba(0.06, 0.09, 0.16, 0.80)
+            c.fill()
+            c.restore()
+        elif lt < 0.18:
+            c.set_source_rgba(0.03, 0.04, 0.08, (1.0 - ve.ease_expo_out(lt / 0.18)) * 0.55)
+            c.paint()
+
+    if b is not beats[-1] and lt > dur - 0.16:
+        # Subtle 40% dip cut out (never black hole)
+        c.set_source_rgba(0.03, 0.04, 0.08, ve.ease_power3_in((lt - (dur - 0.16)) / 0.16) * 0.45)
+        c.paint()
+
+    end_fade = ve.engine.ease((t - (total_dur - 0.55)) / 0.55)
+    if end_fade > 0:
+        c.set_source_rgba(0, 0, 0, end_fade)
         c.paint()
 
     return surf
@@ -561,7 +662,7 @@ def render_full_reel(episode_dir: Path, story_path: Path, timing_path: Path, voi
         "-preset",
         "medium",
         "-crf",
-        "16",
+        "15",
         "-pix_fmt",
         "yuv420p",
         str(raw_video),
@@ -580,7 +681,7 @@ def render_full_reel(episode_dir: Path, story_path: Path, timing_path: Path, voi
     build_sfx_wav(beats, total_dur, sfx_wav)
     build_music_wav(total_dur, str(story.get("news_category", "env")), bgm_wav)
 
-    # Mix voice + ducked SFX (0.45) + subtle ambient music (0.20) + EBU R128 loudness normalization (-14 LUFS)
+    # Mix voice + multi-take SFX + sidechain-ducked phone-speaker music bed -> -14 LUFS master
     cmd_mix = [
         ffmpeg,
         "-y",
@@ -595,7 +696,10 @@ def render_full_reel(episode_dir: Path, story_path: Path, timing_path: Path, voi
         "-i",
         str(bgm_wav),
         "-filter_complex",
-        "[2:a]volume=0.45[sfx];[3:a]volume=0.20[bgm];[1:a][sfx][bgm]amix=inputs=3:duration=first:dropout_transition=2,loudnorm=I=-14:TP=-1.5:LRA=11[aout]",
+        "[1:a]asplit=2[vo_mix][vo_sc];"
+        "[3:a][vo_sc]sidechaincompress=threshold=0.025:ratio=5:attack=35:release=320:makeup=1.0,volume=0.28[bgm_ducked];"
+        "[2:a]volume=0.42[sfx];"
+        "[vo_mix][sfx][bgm_ducked]amix=inputs=3:duration=first:dropout_transition=2,loudnorm=I=-14:TP=-1.2:LRA=9[aout]",
         "-map",
         "0:v:0",
         "-map",

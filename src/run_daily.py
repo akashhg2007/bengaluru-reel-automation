@@ -14,6 +14,7 @@ from check_slot import is_slot_done_today
 from generate_bengaluru_story import create_bengaluru_episode
 from generate_broll import generate_broll_clip
 from generate_tts import generate_voiceover_and_timing
+from qa_reel import validate_reel
 from render_reel import render_full_reel, render_qc_sheet
 from upload_instagram import upload_instagram_reel
 from upload_youtube import upload_youtube_short
@@ -122,7 +123,8 @@ def build_and_publish(
     if metrics["duration"] > 59.5 or not metrics["has_audio"]:
         raise RuntimeError(f"Invalid reel metrics for Shorts/Reels: {metrics}")
 
-    results: dict[str, Any] = {"metrics": metrics, "uploads": {}}
+    qa_report = validate_reel(episode_dir, strict=True)
+    results: dict[str, Any] = {"metrics": metrics, "qa": qa_report, "uploads": {}}
     if skip_upload:
         return results
 
