@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from config import load_env, probe_media, sanitize_err
+from config import get_gemini_api_keys, load_env, probe_media, sanitize_err
 
 
 def _upload_and_wait(client: Any, image_path: Path) -> tuple[str, str]:
@@ -36,9 +36,8 @@ def generate_broll_clip(
     timeout_sec: int = 180,
 ) -> dict[str, Any]:
     """Generate a silent-ready 9:16 B-roll video clip using gemini-omni-1.2-flash via background polling."""
-    load_env()
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not api_key:
+    keys = get_gemini_api_keys()
+    if not keys:
         return {"status": "skipped", "reason": "GEMINI_API_KEY is not set"}
 
     enabled = os.environ.get("USE_GEMINI_BROLL", "true").strip().lower() in ("1", "true", "yes")
@@ -50,65 +49,71 @@ def generate_broll_clip(
 
     duration_sec = max(3, min(15, int(duration_sec)))
     model = os.environ.get("GEMINI_VIDEO_MODEL", "gemini-omni-1.2-flash")
-    client = genai.Client(http_options=types.HttpOptions(api_version="v1beta", timeout=60_000))
+    last_reason = "unknown"
 
-    if first_frame and first_frame.exists():
-        uri, mime = _upload_and_wait(client, first_frame)
-        inputs: Any = [
-            {"type": "image", "uri": uri, "mime_type": mime},
-            {"type": "text", "text": f"{prompt.strip()}. Use the provided image as the starting frame."},
-        ]
-    else:
-        inputs = prompt.strip()
+    for idx, api_key in enumerate(keys):
+        try:
+            client = genai.Client(api_key=api_key, http_options=types.HttpOptions(api_version="v1beta", timeout=60_000))
+            if first_frame and first_frame.exists():
+                uri, mime = _upload_and_wait(client, first_frame)
+                inputs: Any = [
+                    {"type": "image", "uri": uri, "mime_type": mime},
+                    {"type": "text", "text": f"{prompt.strip()}. Use the provided image as the starting frame."},
+                ]
+            else:
+                inputs = prompt.strip()
 
-    try:
-        interaction = client.interactions.create(
-            model=model,
-            input=inputs,
-            response_format={
-                "type": "video",
-                "aspect_ratio": "9:16",
-                "duration": f"{duration_sec}s",
-                "resolution": resolution,
-                "delivery": "uri",
-            },
-            background=True,
-        )
+            interaction = client.interactions.create(
+                model=model,
+                input=inputs,
+                response_format={
+                    "type": "video",
+                    "aspect_ratio": "9:16",
+                    "duration": f"{duration_sec}s",
+                    "resolution": resolution,
+                    "delivery": "uri",
+                },
+                background=True,
+            )
 
-        deadline = time.monotonic() + timeout_sec
-        while getattr(interaction, "status", None) in ("queued", "in_progress", None):
-            if time.monotonic() >= deadline:
-                return {"status": "failed", "reason": f"Timed out after {timeout_sec}s polling {interaction.id}"}
-            time.sleep(5)
-            interaction = client.interactions.get(interaction.id)
+            deadline = time.monotonic() + timeout_sec
+            while getattr(interaction, "status", None) in ("queued", "in_progress", None):
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"Timed out after {timeout_sec}s polling {interaction.id}")
+                time.sleep(5)
+                interaction = client.interactions.get(interaction.id)
 
-        if interaction.status != "completed":
-            errs = getattr(interaction, "errors", None) or getattr(interaction, "error", None)
-            return {"status": "failed", "reason": f"status={interaction.status}, errors={sanitize_err(str(errs))}"}
+            if interaction.status != "completed":
+                errs = getattr(interaction, "errors", None) or getattr(interaction, "error", None)
+                raise RuntimeError(f"status={interaction.status}, errors={sanitize_err(str(errs))}")
 
-        ov = getattr(interaction, "output_video", None)
-        if not ov:
-            return {"status": "failed", "reason": "Empty output_video in Gemini Omni response"}
+            ov = getattr(interaction, "output_video", None)
+            if not ov:
+                raise RuntimeError("Empty output_video in Gemini Omni response")
 
-        output_mp4.parent.mkdir(parents=True, exist_ok=True)
-        if getattr(ov, "uri", None):
-            video_bytes = client.files.download(file=ov.uri)
-            output_mp4.write_bytes(video_bytes)
-        elif getattr(ov, "data", None):
-            output_mp4.write_bytes(base64.b64decode(ov.data))
-        else:
-            return {"status": "failed", "reason": "output_video contained neither uri nor data"}
+            output_mp4.parent.mkdir(parents=True, exist_ok=True)
+            if getattr(ov, "uri", None):
+                video_bytes = client.files.download(file=ov.uri)
+                output_mp4.write_bytes(video_bytes)
+            elif getattr(ov, "data", None):
+                output_mp4.write_bytes(base64.b64decode(ov.data))
+            else:
+                raise RuntimeError("output_video contained neither uri nor data")
 
-        info = probe_media(output_mp4)
-        return {
-            "status": "ok",
-            "model": model,
-            "path": str(output_mp4),
-            "interaction_id": getattr(interaction, "id", None),
-            "media": info,
-        }
-    except Exception as e:
-        return {"status": "failed", "reason": sanitize_err(e)}
+            info = probe_media(output_mp4)
+            return {
+                "status": "ok",
+                "model": model,
+                "key_index": idx + 1,
+                "path": str(output_mp4),
+                "interaction_id": getattr(interaction, "id", None),
+                "media": info,
+            }
+        except Exception as e:
+            last_reason = sanitize_err(e)
+            continue
+
+    return {"status": "failed", "reason": last_reason}
 
 
 def main() -> None:

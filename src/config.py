@@ -105,17 +105,62 @@ def probe_media(path: Path) -> dict[str, Any]:
     }
 
 
+def get_gemini_api_keys() -> list[str]:
+    """Return ordered unique Gemini API keys (primary first, then backup/pool keys)."""
+    load_env()
+    raw_cands: list[str] = [
+        os.environ.get("GEMINI_API_KEY", ""),
+        os.environ.get("GEMINI_API_KEY_BACKUP", ""),
+    ]
+    pool = os.environ.get("GEMINI_API_KEYS", "")
+    if pool:
+        raw_cands.extend(pool.split(","))
+    keys: list[str] = []
+    for cand in raw_cands:
+        k = cand.strip().strip('"').strip("'")
+        if k and k not in keys:
+            keys.append(k)
+    return keys
+
+
+def is_key_quota_or_auth_error(status_code: int | None = None, msg: str = "") -> bool:
+    """Detect whether a Gemini error warrants failing over immediately to the backup API key."""
+    if status_code in (401, 402, 403, 429):
+        return True
+    low = msg.lower()
+    return any(
+        tok in low
+        for tok in (
+            "quota",
+            "credit",
+            "billing",
+            "exceeded",
+            "resource_exhausted",
+            "rate limit",
+            "api key",
+            "unauthorized",
+            "permission",
+            "429",
+            "403",
+        )
+    )
+
+
 def sanitize_err(err: Exception | str) -> str:
     """Redact potential API keys or bearer tokens before printing errors."""
     import re
 
     msg = str(err)
-    for secret_name in ("GEMINI_API_KEY", "IG_ACCESS_TOKEN", "META_APP_SECRET"):
-        sec = os.environ.get(secret_name, "")
+    for secret_name in ("GEMINI_API_KEY", "GEMINI_API_KEY_BACKUP", "IG_ACCESS_TOKEN", "META_APP_SECRET"):
+        sec = os.environ.get(secret_name, "").strip()
         if sec and len(sec) >= 8:
             msg = msg.replace(sec, "[REDACTED_SECRET]")
+    for k in os.environ.get("GEMINI_API_KEYS", "").split(","):
+        k = k.strip()
+        if k and len(k) >= 8:
+            msg = msg.replace(k, "[REDACTED_SECRET]")
     msg = re.sub(r"AIza[0-9A-Za-z_\-]{20,}", "[REDACTED_KEY]", msg)
-    msg = re.sub(r"AQ\.[0-9A-Za-z_\-]{20,}", "[REDACTED_KEY]", msg)
+    msg = re.sub(r"AQ\.[0-9A-Za-z_\-\.]{20,}", "[REDACTED_KEY]", msg)
     msg = re.sub(r"ya29\.[0-9A-Za-z_\-]+", "[REDACTED_TOKEN]", msg)
     msg = re.sub(r"Bearer\s+[A-Za-z0-9_\-\.]+", "Bearer [REDACTED_TOKEN]", msg, flags=re.I)
     return msg

@@ -162,6 +162,11 @@ def build_and_publish(
                 "news_source": story.get("news_source"),
                 "episode_dir": str(episode_dir),
                 "published_at": datetime.now().isoformat(),
+                "director_style": story.get("director_style"),
+                "map_style": story.get("map_style"),
+                "palette_id": story.get("palette_id"),
+                "cast_preset": story.get("cast_preset"),
+                "media_urls": (story.get("media_urls") or [])[:4],
                 "youtube": results["uploads"].get("youtube"),
                 "instagram": results["uploads"].get("instagram"),
             }

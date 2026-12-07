@@ -110,6 +110,7 @@ jobs:
         if: steps.guard.outputs.should_skip != 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_BACKUP: ${{ secrets.GEMINI_API_KEY_BACKUP }}
           GEMINI_TTS_MODEL: gemini-3.8-flash-tts
           GEMINI_TTS_VOICE: Kore
           GEMINI_TTS_STYLE: "Engaging, warm documentary storyteller with crisp Shorts pacing"
@@ -153,8 +154,11 @@ jobs:
           if ! git diff --quiet state/published_history.json; then
             git add state/published_history.json
             git commit -m "chore: record published Bengaluru reel [skip ci]"
-            git pull --rebase origin main || true
-            git push
+            for attempt in 1 2 3; do
+              git pull --rebase origin main || { git rebase --abort || true; sleep 2; continue; }
+              git push && break
+              sleep 2
+            done
           else
             echo "No changes to published_history.json"
           fi

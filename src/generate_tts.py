@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from config import load_env, load_json, probe_media, require_binary, sanitize_err, save_json
+from config import get_gemini_api_keys, load_env, load_json, probe_media, require_binary, sanitize_err, save_json
 
 
 def _split_sentences(text: str) -> list[str]:
@@ -29,11 +29,12 @@ def _synthesize_gemini_tts(
     model: str,
     voice: str,
     style: str,
+    api_key: str,
 ) -> None:
     """Generate WAV speech audio using Gemini 3.8 Flash TTS via google-genai v1beta."""
     from google import genai
 
-    client = genai.Client(http_options={"api_version": "v1beta"})
+    client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
     interaction = client.interactions.create(
         model=model,
         input=[
@@ -248,29 +249,41 @@ def generate_voiceover_and_timing(
         raise ValueError("No narration sentences found to synthesize.")
     script_txt_path.write_text(full_text + "\n", encoding="utf-8")
 
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    use_gemini = provider == "gemini" or (provider == "auto" and bool(api_key))
+    keys = get_gemini_api_keys()
+    use_gemini = provider == "gemini" or (provider == "auto" and bool(keys))
 
     used_provider = "edge-tts"
     edge_boundaries: list[dict[str, Any]] = []
 
     if use_gemini:
-        if not api_key:
-            raise RuntimeError("GEMINI_API_KEY is not set for Gemini TTS.")
+        if not keys:
+            raise RuntimeError("No GEMINI_API_KEY / GEMINI_API_KEY_BACKUP configured for Gemini TTS.")
         model = os.environ.get("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts")
         voice = os.environ.get("GEMINI_TTS_VOICE", "Kore")
         style = os.environ.get(
             "GEMINI_TTS_STYLE",
             "Engaging, warm documentary storyteller with crisp Shorts pacing",
         )
-        try:
-            _synthesize_gemini_tts(full_text, wav_path, model=model, voice=voice, style=style)
-            _wav_to_mp3(wav_path, mp3_path)
-            used_provider = f"gemini:{model}:{voice}"
-        except Exception as e:
+        tts_ok = False
+        last_err: Exception | None = None
+        for idx, api_key in enumerate(keys):
+            try:
+                _synthesize_gemini_tts(full_text, wav_path, model=model, voice=voice, style=style, api_key=api_key)
+                _wav_to_mp3(wav_path, mp3_path)
+                used_provider = f"gemini:{model}:{voice}:k{idx + 1}"
+                tts_ok = True
+                break
+            except Exception as e:
+                last_err = e
+                print(
+                    f"[TTS] Gemini key #{idx + 1} failed ({sanitize_err(e)}); "
+                    f"{'failing over to backup key...' if idx + 1 < len(keys) else 'no more keys.'}",
+                    flush=True,
+                )
+        if not tts_ok:
             if provider == "gemini":
-                raise RuntimeError(f"Gemini TTS failed: {sanitize_err(e)}") from e
-            print(f"[TTS] Gemini TTS unavailable ({sanitize_err(e)}); falling back to edge-tts.")
+                raise RuntimeError(f"Gemini TTS failed across {len(keys)} keys: {sanitize_err(last_err or '')}") from last_err
+            print("[TTS] All Gemini keys unavailable; falling back to edge-tts.", flush=True)
             use_gemini = False
 
     if not use_gemini:
