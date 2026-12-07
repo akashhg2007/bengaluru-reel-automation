@@ -184,29 +184,31 @@ def upload_instagram_reel(
             init_resp.raise_for_status()
             container_id = init_resp.json()["id"]
         else:
-            # Facebook Login supports direct local binary Resumable Upload via rupload.facebook.com
-            init_resp = requests.post(
-                f"{base}/{ig_user_id}/media",
-                data={
-                    "media_type": "REELS",
-                    "upload_type": "resumable",
-                    "caption": caption,
-                    "thumb_offset": str(resolved_thumb_ms),
-                    "share_to_feed": "true" if share_to_feed else "false",
-                    "access_token": token,
-                },
-                timeout=45,
-            )
-            _raise_for_meta(init_resp, "media_init")
-            init_data = init_resp.json()
-            container_id = init_data["id"]
-            upload_uri = init_data["uri"]
-
-            # Brief settle + retry loop for Meta container propagation on rupload.facebook.com
+            # Facebook Login supports direct local binary Resumable Upload via rupload.facebook.com.
+            # Retry with a brand-new container if rupload rejects a stale/unpropagated container ID.
             file_bytes = video_path.read_bytes()
-            time.sleep(1.5)
-            up_resp: requests.Response | None = None
-            for attempt in range(3):
+            container_id = ""
+            last_up_resp: requests.Response | None = None
+            for container_attempt in range(3):
+                init_resp = requests.post(
+                    f"{base}/{ig_user_id}/media",
+                    data={
+                        "media_type": "REELS",
+                        "upload_type": "resumable",
+                        "caption": caption,
+                        "thumb_offset": str(resolved_thumb_ms),
+                        "share_to_feed": "true" if share_to_feed else "false",
+                        "access_token": token,
+                    },
+                    timeout=45,
+                )
+                _raise_for_meta(init_resp, "media_init")
+                init_data = init_resp.json()
+                container_id = init_data["id"]
+                upload_uri = init_data["uri"]
+
+                # Wait for Meta edge container propagation before binary upload
+                time.sleep(4.0 + container_attempt * 3.0)
                 up_resp = requests.post(
                     upload_uri,
                     headers={
@@ -218,11 +220,17 @@ def upload_instagram_reel(
                     data=file_bytes,
                     timeout=300,
                 )
+                last_up_resp = up_resp
                 if up_resp.ok:
                     break
-                time.sleep(2 * (attempt + 1))
-            assert up_resp is not None
-            _raise_for_meta(up_resp, "rupload")
+                print(
+                    f"[Instagram] rupload attempt {container_attempt + 1} failed HTTP {up_resp.status_code}: {up_resp.text}; retrying with fresh container...",
+                    flush=True,
+                )
+                time.sleep(3.0 * (container_attempt + 1))
+            else:
+                assert last_up_resp is not None
+                _raise_for_meta(last_up_resp, "rupload")
 
         # Poll container until FINISHED
         status_code = "IN_PROGRESS"

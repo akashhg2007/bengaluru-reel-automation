@@ -144,7 +144,7 @@ jobs:
           retention-days: 14
 
       - name: Commit updated published_history.json
-        if: steps.guard.outputs.should_skip != 'true'
+        if: always() && steps.guard.outputs.should_skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

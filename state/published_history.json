@@ -127,6 +127,30 @@
         "thumb_offset_ms": 3942,
         "uploaded_at": "2026-12-07T06:33:39.365221+00:00"
       }
+    },
+    {
+      "slug": "otis-to-integrate-dc-powered-elevators-at-bengaluru-",
+      "title": "Elevators Go Green in Bengaluru",
+      "news_headline": "Otis to integrate DC-powered elevators at Bengaluru tech park",
+      "news_source": "Construction Week India",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-07_evening_otis-to-integrate-dc-powered-elevato",
+      "published_at": "2026-12-07T17:13:20.095215",
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "si8Eft4GkKg",
+        "url": "https://www.youtube.com/shorts/si8Eft4GkKg",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-07T10:33:05.636944+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123172984983880",
+        "media_id": "17923803498536888",
+        "permalink": "https://www.instagram.com/reel/DgpWO9tJ71b/",
+        "thumb_offset_ms": 2500,
+        "uploaded_at": "2026-12-07T11:43:00.353338+00:00"
+      }
     }
   ]
 }
