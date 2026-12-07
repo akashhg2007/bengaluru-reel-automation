@@ -235,11 +235,15 @@ def upload_instagram_reel(
         # Poll container until FINISHED
         status_code = "IN_PROGRESS"
         for _ in range(40):
-            st_resp = requests.get(
-                f"{base}/{container_id}",
-                params={"fields": "status_code,status", "access_token": token},
-                timeout=30,
-            )
+            try:
+                st_resp = requests.get(
+                    f"{base}/{container_id}",
+                    params={"fields": "status_code,status", "access_token": token},
+                    timeout=30,
+                )
+            except requests.RequestException:
+                time.sleep(5)
+                continue
             _raise_for_meta(st_resp, "container_status")
             st_json = st_resp.json()
             status_code = st_json.get("status_code", "UNKNOWN")
@@ -253,19 +257,25 @@ def upload_instagram_reel(
                 f"Timed out waiting for Instagram media container {container_id} (last={status_code})"
             )
 
-        # Brief settle after FINISHED + retry on transient publish faults
+        # Brief settle after FINISHED + network-resilient publish retry
         time.sleep(3)
         pub_resp: requests.Response | None = None
+        last_pub_exc: Exception | None = None
         for attempt in range(3):
-            pub_resp = requests.post(
-                f"{base}/{ig_user_id}/media_publish",
-                data={"creation_id": container_id, "access_token": token},
-                timeout=45,
-            )
-            if pub_resp.ok:
-                break
+            try:
+                pub_resp = requests.post(
+                    f"{base}/{ig_user_id}/media_publish",
+                    data={"creation_id": container_id, "access_token": token},
+                    timeout=60,
+                )
+                if pub_resp.ok:
+                    break
+            except requests.RequestException as exc:
+                last_pub_exc = exc
+                pub_resp = None
             time.sleep(5 * (attempt + 1))
-        assert pub_resp is not None
+        if pub_resp is None:
+            raise RuntimeError(f"Instagram media_publish failed after retries: {last_pub_exc}") from last_pub_exc
         _raise_for_meta(pub_resp, "media_publish")
         media_id = pub_resp.json()["id"]
 

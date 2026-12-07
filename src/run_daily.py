@@ -153,24 +153,27 @@ def build_and_publish(
     story = load_json(story_path)
     history = load_json(HISTORY_PATH, default={"published": []})
     slug = story.get("slug")
-    if (yt_ok or ig_ok) and not any(item.get("slug") == slug for item in history["published"]):
-        history["published"].append(
-            {
-                "slug": slug,
-                "title": story.get("title"),
-                "news_headline": story.get("news_headline"),
-                "news_source": story.get("news_source"),
-                "episode_dir": str(episode_dir),
-                "published_at": datetime.now().isoformat(),
-                "director_style": story.get("director_style"),
-                "map_style": story.get("map_style"),
-                "palette_id": story.get("palette_id"),
-                "cast_preset": story.get("cast_preset"),
-                "media_urls": (story.get("media_urls") or [])[:4],
-                "youtube": results["uploads"].get("youtube"),
-                "instagram": results["uploads"].get("instagram"),
-            }
-        )
+    if yt_ok or ig_ok:
+        entry = {
+            "slug": slug,
+            "title": story.get("title"),
+            "news_headline": story.get("news_headline"),
+            "news_source": story.get("news_source"),
+            "episode_dir": str(episode_dir),
+            "published_at": datetime.now().isoformat(),
+            "director_style": story.get("director_style"),
+            "map_style": story.get("map_style"),
+            "palette_id": story.get("palette_id"),
+            "cast_preset": story.get("cast_preset"),
+            "media_urls": (story.get("media_urls") or [])[:4],
+            "youtube": results["uploads"].get("youtube"),
+            "instagram": results["uploads"].get("instagram"),
+        }
+        existing_idx = next((i for i, it in enumerate(history["published"]) if it.get("slug") == slug), None)
+        if existing_idx is not None:
+            history["published"][existing_idx] = entry
+        else:
+            history["published"].append(entry)
         save_json(HISTORY_PATH, history)
 
     if (not instagram_only and yt_enabled and not yt_ok) or (not youtube_only and ig_enabled and not ig_ok):

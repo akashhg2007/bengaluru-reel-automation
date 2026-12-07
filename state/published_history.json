@@ -183,6 +183,67 @@
         "thumb_offset_ms": 5238,
         "uploaded_at": "2026-12-07T13:15:24.915856+00:00"
       }
+    },
+    {
+      "slug": "construction-work-inside-bengaluru-s-156-year-old-cu",
+      "title": "Cubbon Park Under Construction?",
+      "news_headline": "Construction work inside Bengaluru's 156-year-old Cubbon Park raises concerns",
+      "news_source": "The Federal",
+      "episode_dir": "output\\2026-12-07_noon_construction-work-inside-bengaluru-s",
+      "published_at": "2026-12-07T18:58:21.600191",
+      "director_style": null,
+      "map_style": null,
+      "palette_id": null,
+      "cast_preset": null,
+      "media_urls": [],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "aqdn1WEAMZg",
+        "url": "https://www.youtube.com/shorts/aqdn1WEAMZg",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-07T13:20:10.386192+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123189742983880",
+        "media_id": "17950614423431410",
+        "permalink": "https://www.instagram.com/reel/DgpiSaGhyjR/",
+        "thumb_offset_ms": 4152,
+        "uploaded_at": "2026-12-07T13:28:21.580191+00:00"
+      }
+    },
+    {
+      "slug": "namma-metro-red-line-nears-bengaluru-approval-decisi",
+      "title": "Namma Metro Red Line Approval Decision Near",
+      "news_headline": "Namma Metro Red Line nears Bengaluru approval decision",
+      "news_source": "Urban Acres",
+      "episode_dir": "C:\\Users\\admin\\OneDrive\\Documents\\meta reel automation\\output\\2026-12-07_morning_namma-metro-red-line-nears-bengaluru",
+      "published_at": "2026-12-07T19:03:34.007420",
+      "director_style": "left_host_topo_reveal",
+      "map_style": "corridor",
+      "palette_id": "plum",
+      "cast_preset": "dev_kavya",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/ITPL-Whitefield-Bangalore2.jpg/1280px-ITPL-Whitefield-Bangalore2.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/37/Shri_Satya_Sai_Super_Speciality_Hospital_Whitefield_2-25-2012_5-24-49_PM.JPG/1280px-Shri_Satya_Sai_Super_Speciality_Hospital_Whitefield_2-25-2012_5-24-49_PM.JPG?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "hEZSZlworNk",
+        "url": "https://www.youtube.com/shorts/hEZSZlworNk",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-07T13:31:50.520649+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123190531983880",
+        "media_id": "18036824528881128",
+        "permalink": "https://www.instagram.com/reel/Dgpi4QvQ33I/",
+        "thumb_offset_ms": 4314,
+        "uploaded_at": "2026-12-07T13:33:34.000173+00:00"
+      }
     }
   ]
 }
