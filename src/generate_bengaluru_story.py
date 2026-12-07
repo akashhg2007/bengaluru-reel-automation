@@ -900,6 +900,8 @@ def _sanitize_story(
             if not isinstance(ch, dict):
                 continue
             cname = ch.get("name") if ch.get("name") in clean_cast else default_char
+            if ch_idx == 1 and chars and cname == chars[0]["name"] and len(cast_names) > 1:
+                cname = next((n for n in cast_names if n != chars[0]["name"]), cname)
             # Never turn a normal scene character into a black silhouette unless bg == "silhouette"
             is_sil = bool(ch.get("sil", False)) and bg == "silhouette"
             pose = ch.get("pose") if ch.get("pose") in VALID_POSES else ("wave" if idx == 0 else "present")
