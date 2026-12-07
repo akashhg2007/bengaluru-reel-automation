@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from config import CONFIG_DIR, OUTPUT_DIR, STATE_DIR, load_env, load_json, probe_media, sanitize_err, save_json
+from check_slot import is_slot_done_today
 from generate_bengaluru_story import create_bengaluru_episode
 from generate_broll import generate_broll_clip
 from generate_tts import generate_voiceover_and_timing
@@ -172,16 +173,7 @@ def build_and_publish(
 
 
 def _slot_already_published_today(slot: str) -> bool:
-    """Return True if an uploaded reel for today's date + slot is already in published_history.json."""
-    today_prefix = f"{datetime.now().strftime('%Y-%m-%d')}_{slot}_"
-    history = load_json(HISTORY_PATH, default={"published": []}).get("published", [])
-    for item in history:
-        ep = str(item.get("episode_dir", ""))
-        ig_ok = (item.get("instagram") or {}).get("status") == "uploaded"
-        yt_ok = (item.get("youtube") or {}).get("status") == "uploaded"
-        if today_prefix in ep and (ig_ok or yt_ok):
-            return True
-    return False
+    return is_slot_done_today(slot, HISTORY_PATH)
 
 
 def run_bengaluru_pipeline(

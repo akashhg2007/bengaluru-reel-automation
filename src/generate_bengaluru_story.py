@@ -9,7 +9,7 @@ import os
 import re
 import urllib.parse
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -580,7 +580,7 @@ def create_bengaluru_episode(slot: str = "morning", out_dir: Path | None = None)
     """Fetch fresh Bengaluru news, synthesize story.json, and write into episode directory."""
     load_env()
     news_item = pick_fresh_bengaluru_news(slot=slot)
-    today = datetime.now().strftime("%Y-%m-%d")
+    today = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d")
     ep_dir = out_dir or (OUTPUT_DIR / f"{today}_{slot}_{news_item['slug'][:36]}")
     ep_dir.mkdir(parents=True, exist_ok=True)
 

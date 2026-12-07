@@ -2,13 +2,13 @@ name: Daily Bengaluru News & Environment Reels (3x Daily)
 
 on:
   schedule:
-    # Off-peak odd UTC minutes (~9 min before 7 AM, 12 PM, 4 PM IST) to avoid GitHub's congested :00/:30 queue
-    # 7:00 AM IST window (01:21 UTC -> triggers ~6:51-7:05 AM IST) - Morning Environment Reel
-    - cron: "21 1 * * *"
-    # 12:00 PM IST window (06:21 UTC -> triggers ~11:51 AM-12:05 PM IST) - Noon Eco/City Reel
-    - cron: "21 6 * * *"
-    # 4:00 PM IST window (10:21 UTC -> triggers ~3:51-4:05 PM IST) - Evening Metro/Civic Reel
-    - cron: "21 10 * * *"
+    # Backup GitHub schedule (25 min after primary Cloudflare Worker exact-time triggers at 7:00 AM, 12:00 PM, 4:00 PM IST)
+    # 7:25 AM IST backup (01:55 UTC)
+    - cron: "55 1 * * *"
+    # 12:25 PM IST backup (06:55 UTC)
+    - cron: "55 6 * * *"
+    # 4:25 PM IST backup (10:55 UTC)
+    - cron: "55 10 * * *"
   workflow_dispatch:
     inputs:
       slot:
@@ -22,6 +22,11 @@ on:
           - evening
       skip_upload:
         description: "Render only without uploading to Instagram/YouTube"
+        required: false
+        default: false
+        type: boolean
+      skip_if_slot_done:
+        description: "Skip if today already uploaded for this slot (set by cloud scheduler)"
         required: false
         default: false
         type: boolean
@@ -42,7 +47,33 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Resolve slot and check daily dedup guard
+        id: guard
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            SLOT="${{ inputs.slot }}"
+            SKIP_DONE="${{ inputs.skip_if_slot_done }}"
+          elif [ "${{ github.event.schedule }}" = "55 1 * * *" ]; then
+            SLOT="morning"
+            SKIP_DONE="true"
+          elif [ "${{ github.event.schedule }}" = "55 6 * * *" ]; then
+            SLOT="noon"
+            SKIP_DONE="true"
+          else
+            SLOT="evening"
+            SKIP_DONE="true"
+          fi
+          echo "slot=$SLOT" >> "$GITHUB_OUTPUT"
+          echo "skip_done=$SKIP_DONE" >> "$GITHUB_OUTPUT"
+          if [ "$SKIP_DONE" = "true" ] && python3 src/check_slot.py "$SLOT"; then
+            echo "Slot ${SLOT} already published today (IST); skipping duplicate scheduled run."
+            echo "should_skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install system packages (ffmpeg, cairo, fonts)
+        if: steps.guard.outputs.should_skip != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg libcairo2-dev pkg-config python3-dev fonts-dejavu-core fontconfig
@@ -52,14 +83,17 @@ jobs:
           fc-match Poppins
 
       - name: Set up uv
+        if: steps.guard.outputs.should_skip != 'true'
         uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
 
       - name: Install Python dependencies
+        if: steps.guard.outputs.should_skip != 'true'
         run: uv sync
 
       - name: Restore optional YouTube OAuth secrets if configured
+        if: steps.guard.outputs.should_skip != 'true'
         env:
           YT_SECRET_JSON: ${{ secrets.YOUTUBE_CLIENT_SECRET_JSON }}
           YT_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
@@ -73,6 +107,7 @@ jobs:
           fi
 
       - name: Generate Bengaluru Reel & Publish
+        if: steps.guard.outputs.should_skip != 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_TTS_MODEL: gemini-3.8-flash-tts
@@ -86,26 +121,18 @@ jobs:
           IG_GRAPH_VERSION: "v21.0"
           IG_SHARE_TO_FEED: "true"
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            SLOT="${{ inputs.slot }}"
-          elif [ "${{ github.event.schedule }}" = "21 1 * * *" ]; then
-            SLOT="morning"
-          elif [ "${{ github.event.schedule }}" = "21 6 * * *" ]; then
-            SLOT="noon"
-          else
-            SLOT="evening"
-          fi
+          SLOT="${{ steps.guard.outputs.slot }}"
           EXTRA_ARGS=""
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.skip_upload }}" = "true" ]; then
             EXTRA_ARGS="--skip-upload"
-          elif [ "${{ github.event_name }}" = "schedule" ]; then
+          elif [ "${{ steps.guard.outputs.skip_done }}" = "true" ]; then
             EXTRA_ARGS="--skip-if-slot-done"
           fi
           echo "Running Bengaluru pipeline for slot=$SLOT $EXTRA_ARGS"
           uv run python src/run_daily.py run-bengaluru --slot "$SLOT" $EXTRA_ARGS
 
       - name: Upload generated reel & QC artifacts
-        if: always()
+        if: always() && steps.guard.outputs.should_skip != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: bengaluru-reel-${{ github.run_number }}
@@ -117,6 +144,7 @@ jobs:
           retention-days: 14
 
       - name: Commit updated published_history.json
+        if: steps.guard.outputs.should_skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -1,0 +1,18 @@
+name = "bengaluru-reel-scheduler"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+account_id = "d617042ad1923d4dada6a679d679e23b"
+workers_dev = true
+
+[triggers]
+crons = [
+  "30 1 * * *",   # 7:00 AM IST -> morning
+  "30 6 * * *",   # 12:00 PM IST -> noon
+  "30 10 * * *",  # 4:00 PM IST -> evening
+]
+
+[vars]
+GH_OWNER = "akashhg2007"
+GH_REPO = "bengaluru-reel-automation"
+GH_WORKFLOW = "daily_bengaluru_reels.yml"
+GH_REF = "main"
