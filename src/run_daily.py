@@ -171,12 +171,28 @@ def build_and_publish(
     return results
 
 
+def _slot_already_published_today(slot: str) -> bool:
+    """Return True if an uploaded reel for today's date + slot is already in published_history.json."""
+    today_prefix = f"{datetime.now().strftime('%Y-%m-%d')}_{slot}_"
+    history = load_json(HISTORY_PATH, default={"published": []}).get("published", [])
+    for item in history:
+        ep = str(item.get("episode_dir", ""))
+        ig_ok = (item.get("instagram") or {}).get("status") == "uploaded"
+        yt_ok = (item.get("youtube") or {}).get("status") == "uploaded"
+        if today_prefix in ep and (ig_ok or yt_ok):
+            return True
+    return False
+
+
 def run_bengaluru_pipeline(
     slot: str = "morning",
     skip_upload: bool = False,
     tts_provider: str = "auto",
+    skip_if_slot_done: bool = False,
 ) -> dict[str, Any]:
     """Full end-to-end cloud run: Bengaluru news -> AI story -> TTS -> QC -> MP4 -> Instagram/YouTube."""
+    if skip_if_slot_done and _slot_already_published_today(slot):
+        return {"status": "skipped", "reason": f"Slot {slot} already published today"}
     created = create_bengaluru_episode(slot=slot)
     ep_dir = Path(created["episode_dir"])
     prep = prepare_episode(ep_dir, tts_provider=tts_provider, with_broll=False)
@@ -204,8 +220,9 @@ def main() -> None:
     p_pub.add_argument("--force-render", action="store_true")
 
     p_blr = sub.add_parser("run-bengaluru", help="Full Bengaluru news & environment pipeline end-to-end")
-    p_blr.add_argument("--slot", choices=["morning", "evening"], default="morning")
+    p_blr.add_argument("--slot", choices=["morning", "noon", "evening"], default="morning")
     p_blr.add_argument("--skip-upload", action="store_true")
+    p_blr.add_argument("--skip-if-slot-done", action="store_true")
     p_blr.add_argument("--tts-provider", choices=["auto", "gemini", "edge"], default="auto")
 
     args = parser.parse_args()
@@ -227,6 +244,7 @@ def main() -> None:
             slot=args.slot,
             skip_upload=args.skip_upload,
             tts_provider=args.tts_provider,
+            skip_if_slot_done=args.skip_if_slot_done,
         )
         print(res)
 

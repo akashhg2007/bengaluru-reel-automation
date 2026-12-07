@@ -1,20 +1,24 @@
-name: Daily Bengaluru News & Environment Reels (2x Daily)
+name: Daily Bengaluru News & Environment Reels (3x Daily)
 
 on:
   schedule:
-    # 9:00 AM IST (03:30 UTC) - Morning Bengaluru Environment & Civic Reel
-    - cron: "30 3 * * *"
-    # 6:00 PM IST (12:30 UTC) - Evening Bengaluru News & City Reel
-    - cron: "30 12 * * *"
+    # Off-peak odd UTC minutes (~9 min before 7 AM, 12 PM, 4 PM IST) to avoid GitHub's congested :00/:30 queue
+    # 7:00 AM IST window (01:21 UTC -> triggers ~6:51-7:05 AM IST) - Morning Environment Reel
+    - cron: "21 1 * * *"
+    # 12:00 PM IST window (06:21 UTC -> triggers ~11:51 AM-12:05 PM IST) - Noon Eco/City Reel
+    - cron: "21 6 * * *"
+    # 4:00 PM IST window (10:21 UTC -> triggers ~3:51-4:05 PM IST) - Evening Metro/Civic Reel
+    - cron: "21 10 * * *"
   workflow_dispatch:
     inputs:
       slot:
-        description: "Daily slot (morning or evening)"
+        description: "Daily slot (morning, noon, or evening)"
         required: false
         default: "morning"
         type: choice
         options:
           - morning
+          - noon
           - evening
       skip_upload:
         description: "Render only without uploading to Instagram/YouTube"
@@ -24,6 +28,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: bengaluru-daily-reel
+  cancel-in-progress: false
 
 jobs:
   generate-and-publish:
@@ -80,14 +88,18 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             SLOT="${{ inputs.slot }}"
-          elif [ "${{ github.event.schedule }}" = "30 3 * * *" ]; then
+          elif [ "${{ github.event.schedule }}" = "21 1 * * *" ]; then
             SLOT="morning"
+          elif [ "${{ github.event.schedule }}" = "21 6 * * *" ]; then
+            SLOT="noon"
           else
             SLOT="evening"
           fi
           EXTRA_ARGS=""
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.skip_upload }}" = "true" ]; then
             EXTRA_ARGS="--skip-upload"
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            EXTRA_ARGS="--skip-if-slot-done"
           fi
           echo "Running Bengaluru pipeline for slot=$SLOT $EXTRA_ARGS"
           uv run python src/run_daily.py run-bengaluru --slot "$SLOT" $EXTRA_ARGS
@@ -111,6 +123,7 @@ jobs:
           if ! git diff --quiet state/published_history.json; then
             git add state/published_history.json
             git commit -m "chore: record published Bengaluru reel [skip ci]"
+            git pull --rebase origin main || true
             git push
           else
             echo "No changes to published_history.json"

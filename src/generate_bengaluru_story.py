@@ -21,6 +21,7 @@ HISTORY_PATH = STATE_DIR / "published_history.json"
 
 RSS_QUERIES = {
     "env": "Bengaluru (environment OR lake OR tree OR park OR weather OR rainfall OR AQI OR green OR water OR solar) when:2d",
+    "eco": "Bengaluru (weather OR climate OR biodiversity OR clean OR EV OR bus OR lake OR sustainability OR green) when:3d",
     "civic": "Bengaluru (Namma Metro OR civic OR BBMP OR traffic OR park OR green OR electric OR infrastructure) when:2d",
 }
 
@@ -106,7 +107,12 @@ def _is_duplicate_news(title: str, slug: str, history_items: list[dict[str, Any]
 
 def fetch_bengaluru_news(slot: str = "morning") -> list[dict[str, str]]:
     """Fetch fresh Bengaluru news items from Google News RSS prioritizing environment/civic updates."""
-    order = ["env", "civic"] if slot == "morning" else ["civic", "env"]
+    order_map = {
+        "morning": ["env", "eco", "civic"],
+        "noon": ["eco", "civic", "env"],
+        "evening": ["civic", "env", "eco"],
+    }
+    order = order_map.get(slot, ["env", "eco", "civic"])
     seen_titles: set[str] = set()
     items: list[dict[str, str]] = []
 
@@ -593,7 +599,7 @@ def create_bengaluru_episode(slot: str = "morning", out_dir: Path | None = None)
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Create a Bengaluru current-news & environment Reel story.json.")
-    parser.add_argument("--slot", choices=["morning", "evening"], default="morning")
+    parser.add_argument("--slot", choices=["morning", "noon", "evening"], default="morning")
     parser.add_argument("--out-dir", type=Path, default=None)
     args = parser.parse_args()
 
