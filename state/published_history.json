@@ -340,6 +340,38 @@
         "thumb_offset_ms": 2568,
         "uploaded_at": "2026-12-08T12:29:21.968853+00:00"
       }
+    },
+    {
+      "slug": "22-year-old-food-delivery-worker-dies-after-scooter-",
+      "title": "Delivery Worker Tragedy in Bengaluru",
+      "news_headline": "22-year-old food delivery worker dies after scooter crashes into roadside tree in Bengaluru",
+      "news_source": "Deccan Herald",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-09_noon_22-year-old-food-delivery-worker-die",
+      "published_at": "2026-12-08T19:14:46.683409",
+      "director_style": "left_host_topo_reveal",
+      "map_style": "corridor",
+      "palette_id": "terracotta",
+      "cast_preset": "karthik_divya",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Whitefield_railway_station.jpg/1280px-Whitefield_railway_station.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/Lighting_of_Vidhana_Soudha.jpg/1280px-Lighting_of_Vidhana_Soudha.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "qx2hnSRtch8",
+        "url": "https://www.youtube.com/shorts/qx2hnSRtch8",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-08T19:13:21.229030+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123389227983880",
+        "media_id": "18322342156304488",
+        "permalink": "https://www.instagram.com/reel/DgsuulkBuu3/",
+        "thumb_offset_ms": 3498,
+        "uploaded_at": "2026-12-08T19:14:46.676793+00:00"
+      }
     }
   ]
 }
