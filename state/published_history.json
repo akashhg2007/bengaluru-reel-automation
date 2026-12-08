@@ -372,6 +372,34 @@
         "thumb_offset_ms": 3498,
         "uploaded_at": "2026-12-08T19:14:46.676793+00:00"
       }
+    },
+    {
+      "slug": "bangalore-university-forms-committee-to-revamp-under",
+      "title": "Bangalore University UG Course Revamp 2026",
+      "news_headline": "Bangalore University forms committee to revamp undergraduate courses, add skill-based programmes amid enrolment concerns",
+      "news_source": "Times of India",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-09_evening_bangalore-university-forms-committee",
+      "published_at": "2026-12-08T22:11:21.366049",
+      "director_style": "closeup_editorial_outro",
+      "map_style": "topo",
+      "palette_id": "indigo",
+      "cast_preset": "arjun_nisha",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/Bangalore_metro.jpg/1280px-Bangalore_metro.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Bangalore_Metro_2.jpg/1280px-Bangalore_Metro_2.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "6aoexBCPur0",
+        "url": "https://www.youtube.com/shorts/6aoexBCPur0",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-08T22:09:02.297785+00:00"
+      },
+      "instagram": {
+        "status": "failed",
+        "error": "Instagram rupload HTTP 400: {\"debug_info\":{\"retriable\":false,\"type\":\"ProcessingFailedError\",\"message\":\"Request processing failed\"}}"
+      }
     }
   ]
 }
