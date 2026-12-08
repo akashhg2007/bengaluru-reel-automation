@@ -276,6 +276,38 @@
         "thumb_offset_ms": 4590,
         "uploaded_at": "2026-12-07T20:23:36.267007+00:00"
       }
+    },
+    {
+      "slug": "bmrcl-bial-review-progress-on-bengaluru-airport-metr",
+      "title": "BMRCL and BIAL Review Bengaluru Airport Metro Station Progress",
+      "news_headline": "BMRCL, BIAL review progress on Bengaluru airport Metro station",
+      "news_source": "Deccan Herald",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-08_evening_bmrcl-bial-review-progress-on-bengal",
+      "published_at": "2026-12-08T00:07:51.538763",
+      "director_style": "vector_open_photo_midmap",
+      "map_style": "street",
+      "palette_id": "navy",
+      "cast_preset": "rohan_meera",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Terminal_2_Departure_of_Kempegowda_International_Airport.jpg/1280px-Terminal_2_Departure_of_Kempegowda_International_Airport.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/BLRT2_IntlDep.jpg/1280px-BLRT2_IntlDep.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "LdIsjYL7T18",
+        "url": "https://www.youtube.com/shorts/LdIsjYL7T18",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-08T00:07:12.892687+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123275029983880",
+        "media_id": "18087261209708830",
+        "permalink": "https://www.instagram.com/reel/DgqrejDMpPE/",
+        "thumb_offset_ms": 4080,
+        "uploaded_at": "2026-12-08T00:07:51.534358+00:00"
+      }
     }
   ]
 }
