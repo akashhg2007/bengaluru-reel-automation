@@ -308,6 +308,38 @@
         "thumb_offset_ms": 4080,
         "uploaded_at": "2026-12-08T00:07:51.534358+00:00"
       }
+    },
+    {
+      "slug": "bengaluru-metro-blue-line-to-connect-kia-terminal-2-",
+      "title": "BLUE LINE AIRPORT UPDATE",
+      "news_headline": "Bengaluru Metro Blue Line to connect KIA Terminal 2 directly: Here's how passengers will reach Terminal 1, facilities planned at airport Metro station and route details",
+      "news_source": "The Times of India",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-08_morning_bengaluru-metro-blue-line-to-connect",
+      "published_at": "2026-12-08T12:29:21.973361",
+      "director_style": "hero_photo_map_slate",
+      "map_style": "satellite",
+      "palette_id": "emerald",
+      "cast_preset": "ananya_vikram",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/Bengaluru_Airport_International_Departures.jpg/1280px-Bengaluru_Airport_International_Departures.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Kempegowda_International_Airport3.png/1280px-Kempegowda_International_Airport3.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "g9Lzu6AArnI",
+        "url": "https://www.youtube.com/shorts/g9Lzu6AArnI",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-08T12:28:39.841769+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123343624983880",
+        "media_id": "18233816434331198",
+        "permalink": "https://www.instagram.com/reel/DgsAVQeofi_/",
+        "thumb_offset_ms": 2568,
+        "uploaded_at": "2026-12-08T12:29:21.968853+00:00"
+      }
     }
   ]
 }
