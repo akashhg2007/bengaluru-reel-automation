@@ -154,22 +154,29 @@ def build_and_publish(
     history = load_json(HISTORY_PATH, default={"published": []})
     slug = story.get("slug")
     if yt_ok or ig_ok:
+        existing_idx = next((i for i, it in enumerate(history["published"]) if it.get("slug") == slug), None)
+        existing_entry = history["published"][existing_idx] if existing_idx is not None else {}
+        yt_entry = results["uploads"].get("youtube")
+        ig_entry = results["uploads"].get("instagram")
+        if yt_entry is None and existing_entry.get("youtube"):
+            yt_entry = existing_entry["youtube"]
+        if ig_entry is None and existing_entry.get("instagram"):
+            ig_entry = existing_entry["instagram"]
         entry = {
             "slug": slug,
             "title": story.get("title"),
             "news_headline": story.get("news_headline"),
             "news_source": story.get("news_source"),
-            "episode_dir": str(episode_dir),
+            "episode_dir": str(existing_entry.get("episode_dir") or episode_dir),
             "published_at": datetime.now().isoformat(),
             "director_style": story.get("director_style"),
             "map_style": story.get("map_style"),
             "palette_id": story.get("palette_id"),
             "cast_preset": story.get("cast_preset"),
             "media_urls": (story.get("media_urls") or [])[:4],
-            "youtube": results["uploads"].get("youtube"),
-            "instagram": results["uploads"].get("instagram"),
+            "youtube": yt_entry,
+            "instagram": ig_entry,
         }
-        existing_idx = next((i for i, it in enumerate(history["published"]) if it.get("slug") == slug), None)
         if existing_idx is not None:
             history["published"][existing_idx] = entry
         else:
