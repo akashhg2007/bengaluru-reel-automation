@@ -460,6 +460,38 @@
         "thumb_offset_ms": 4686,
         "uploaded_at": "2026-12-09T11:56:23.931599+00:00"
       }
+    },
+    {
+      "slug": "embassy-developments-eyes-gdv-of-rs-2-000-crore-from",
+      "title": "Whitefield 2000 Crore Project",
+      "news_headline": "Embassy Developments Eyes GDV of Rs. 2,000 Crore From its approximately 18-Acre Premium Residential Project in Whitefield, Bengaluru",
+      "news_source": "ANI News",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-09_evening_embassy-developments-eyes-gdv-of-rs-",
+      "published_at": "2026-12-09T12:00:49.169473",
+      "director_style": "left_host_topo_reveal",
+      "map_style": "corridor",
+      "palette_id": "navy",
+      "cast_preset": "rohan_meera",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d6/Dharmaraya_Swamy_Temple_Bangalore_edit1.jpg/1280px-Dharmaraya_Swamy_Temple_Bangalore_edit1.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Bangalore_palace_IMG_20121230_154849.jpg/1280px-Bangalore_palace_IMG_20121230_154849.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "pSxref7uMwQ",
+        "url": "https://www.youtube.com/shorts/pSxref7uMwQ",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-09T12:00:04.929122+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123489961983880",
+        "media_id": "18137244079688059",
+        "permalink": "https://www.instagram.com/reel/Dguh2_iSIen/",
+        "thumb_offset_ms": 3948,
+        "uploaded_at": "2026-12-09T12:00:49.161895+00:00"
+      }
     }
   ]
 }
