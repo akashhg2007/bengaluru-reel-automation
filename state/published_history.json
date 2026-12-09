@@ -428,6 +428,38 @@
         "thumb_offset_ms": 3696,
         "uploaded_at": "2026-12-09T01:33:03.397749+00:00"
       }
+    },
+    {
+      "slug": "bengaluru-s-blue-line-metro-to-offer-direct-connecti",
+      "title": "Blue Line Airport Direct Metro & Baggage Drop",
+      "news_headline": "Bengaluru’s Blue Line Metro To Offer Direct Connectivity To Airport With Baggage Drop Facility",
+      "news_source": "Curly Tales",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-09_noon_bengaluru-s-blue-line-metro-to-offer",
+      "published_at": "2026-12-09T11:56:23.935695",
+      "director_style": "hero_photo_map_slate",
+      "map_style": "satellite",
+      "palette_id": "teal",
+      "cast_preset": "siddharth_asha",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/Puttenahalli-Underpass-ORR-JPNagar.jpg/1280px-Puttenahalli-Underpass-ORR-JPNagar.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/20/UB_City%2C_Bangalore.JPG/1280px-UB_City%2C_Bangalore.JPG?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "_Vt4FY9l6qo",
+        "url": "https://www.youtube.com/shorts/_Vt4FY9l6qo",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-09T11:54:58.506584+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123489328983880",
+        "media_id": "18131716019480376",
+        "permalink": "https://www.instagram.com/reel/DguhXKogQYm/",
+        "thumb_offset_ms": 4686,
+        "uploaded_at": "2026-12-09T11:56:23.931599+00:00"
+      }
     }
   ]
 }
