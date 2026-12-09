@@ -189,48 +189,58 @@ def upload_instagram_reel(
             file_bytes = video_path.read_bytes()
             container_id = ""
             last_up_resp: requests.Response | None = None
-            for container_attempt in range(3):
-                init_resp = requests.post(
-                    f"{base}/{ig_user_id}/media",
-                    data={
-                        "media_type": "REELS",
-                        "upload_type": "resumable",
-                        "caption": caption,
-                        "thumb_offset": str(resolved_thumb_ms),
-                        "share_to_feed": "true" if share_to_feed else "false",
-                        "access_token": token,
-                    },
-                    timeout=45,
-                )
-                _raise_for_meta(init_resp, "media_init")
-                init_data = init_resp.json()
-                container_id = init_data["id"]
-                upload_uri = init_data["uri"]
+            last_up_exc: Exception | None = None
+            for container_attempt in range(4):
+                try:
+                    init_resp = requests.post(
+                        f"{base}/{ig_user_id}/media",
+                        data={
+                            "media_type": "REELS",
+                            "upload_type": "resumable",
+                            "caption": caption,
+                            "thumb_offset": str(resolved_thumb_ms),
+                            "share_to_feed": "true" if share_to_feed else "false",
+                            "access_token": token,
+                        },
+                        timeout=45,
+                    )
+                    _raise_for_meta(init_resp, "media_init")
+                    init_data = init_resp.json()
+                    container_id = init_data["id"]
+                    upload_uri = init_data["uri"]
 
-                # Wait for Meta edge container propagation before binary upload
-                time.sleep(4.0 + container_attempt * 3.0)
-                up_resp = requests.post(
-                    upload_uri,
-                    headers={
-                        "Authorization": f"OAuth {token}",
-                        "offset": "0",
-                        "file_size": str(len(file_bytes)),
-                        "Content-Type": "application/octet-stream",
-                    },
-                    data=file_bytes,
-                    timeout=300,
-                )
-                last_up_resp = up_resp
-                if up_resp.ok:
-                    break
-                print(
-                    f"[Instagram] rupload attempt {container_attempt + 1} failed HTTP {up_resp.status_code}: {up_resp.text}; retrying with fresh container...",
-                    flush=True,
-                )
-                time.sleep(3.0 * (container_attempt + 1))
+                    # Wait for Meta edge container propagation before binary upload
+                    time.sleep(5.0 + container_attempt * 4.0)
+                    up_resp = requests.post(
+                        upload_uri,
+                        headers={
+                            "Authorization": f"OAuth {token}",
+                            "offset": "0",
+                            "file_size": str(len(file_bytes)),
+                            "Content-Type": "application/octet-stream",
+                        },
+                        data=file_bytes,
+                        timeout=300,
+                    )
+                    last_up_resp = up_resp
+                    if up_resp.ok:
+                        break
+                    print(
+                        f"[Instagram] rupload attempt {container_attempt + 1} failed HTTP {up_resp.status_code}: {up_resp.text}; retrying with fresh container...",
+                        flush=True,
+                    )
+                except requests.RequestException as exc:
+                    last_up_exc = exc
+                    last_up_resp = None
+                    print(
+                        f"[Instagram] rupload network error on attempt {container_attempt + 1} ({sanitize_err(exc)}); retrying with fresh container...",
+                        flush=True,
+                    )
+                time.sleep(5.0 * (container_attempt + 1))
             else:
-                assert last_up_resp is not None
-                _raise_for_meta(last_up_resp, "rupload")
+                if last_up_resp is not None:
+                    _raise_for_meta(last_up_resp, "rupload")
+                raise RuntimeError(f"Instagram rupload failed after retries: {last_up_exc}") from last_up_exc
 
         # Poll container until FINISHED
         status_code = "IN_PROGRESS"

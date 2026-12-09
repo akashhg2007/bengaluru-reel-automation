@@ -280,9 +280,13 @@ def _score_news_candidate(item: dict[str, Any], slot: str) -> float:
     if item.get("category") == slot_pref:
         score += 6.0
 
-    narrow_noise = ("arrested", "holiday membership", "cheated", "custody", "posh act", "remand", "suicide", "murder", "murdered")
+    narrow_noise = (
+        "arrested", "holiday membership", "cheated", "custody", "posh act", "remand",
+        "suicide", "murder", "murdered", "dies", "died", "killed", "fatal", "crashes",
+        "accident", "robbery", "assault", "rape", "stolen", "theft", "conman",
+    )
     if any(n in hl for n in narrow_noise):
-        score -= 26.0
+        score -= 30.0
     return score
 
 

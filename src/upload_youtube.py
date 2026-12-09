@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -98,6 +99,7 @@ def upload_youtube_short(
     category_id = os.environ.get("YOUTUBE_CATEGORY_ID", "27").strip()
 
     from googleapiclient.discovery import build
+    from googleapiclient.errors import HttpError
     from googleapiclient.http import MediaFileUpload
 
     creds = get_youtube_credentials(interactive=interactive)
@@ -115,12 +117,32 @@ def upload_youtube_short(
             "selfDeclaredMadeForKids": False,
         },
     }
-    media = MediaFileUpload(str(video_path), chunksize=8 * 1024 * 1024, resumable=True, mimetype="video/mp4")
-    request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
 
     response = None
-    while response is None:
-        _, response = request.next_chunk()
+    last_err: Exception | None = None
+    for attempt in range(3):
+        try:
+            media = MediaFileUpload(str(video_path), chunksize=8 * 1024 * 1024, resumable=True, mimetype="video/mp4")
+            request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
+            response = None
+            while response is None:
+                _, response = request.next_chunk()
+            break
+        except HttpError as he:
+            last_err = he
+            status = getattr(getattr(he, "resp", None), "status", None)
+            if status in (500, 502, 503, 504) and attempt < 2:
+                time.sleep(5 * (attempt + 1))
+                continue
+            raise
+        except (TimeoutError, OSError) as net_err:
+            last_err = net_err
+            if attempt < 2:
+                time.sleep(5 * (attempt + 1))
+                continue
+            raise
+    if response is None and last_err is not None:
+        raise last_err
 
     video_id = response["id"]
     actual_privacy = response.get("status", {}).get("privacyStatus", privacy)

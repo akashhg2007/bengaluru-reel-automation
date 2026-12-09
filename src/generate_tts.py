@@ -31,10 +31,14 @@ def _synthesize_gemini_tts(
     style: str,
     api_key: str,
 ) -> None:
-    """Generate WAV speech audio using Gemini 3.8 Flash TTS via google-genai v1beta."""
+    """Generate WAV speech audio using Gemini 3.8 Flash TTS via google-genai v1beta with a 45s timeout."""
     from google import genai
+    from google.genai import types
 
-    client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(api_version="v1beta", timeout=45_000),
+    )
     interaction = client.interactions.create(
         model=model,
         input=[
@@ -288,7 +292,9 @@ def generate_voiceover_and_timing(
 
     if not use_gemini:
         edge_voice = os.environ.get("FALLBACK_TTS_VOICE", "en-US-AndrewMultilingualNeural")
-        edge_boundaries = asyncio.run(_synthesize_edge_tts(full_text, mp3_path, voice=edge_voice))
+        edge_boundaries = asyncio.run(
+            asyncio.wait_for(_synthesize_edge_tts(full_text, mp3_path, voice=edge_voice), timeout=45.0)
+        )
         used_provider = f"edge-tts:{edge_voice}"
 
     if len(edge_boundaries) == len(sentences):

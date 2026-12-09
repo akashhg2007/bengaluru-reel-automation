@@ -50,22 +50,30 @@ jobs:
       - name: Resolve slot and check daily dedup guard
         id: guard
         run: |
+          CUR_H=$(date -u +%k | tr -d ' ')
+          STALE_CRON="false"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             SLOT="${{ inputs.slot }}"
             SKIP_DONE="${{ inputs.skip_if_slot_done }}"
           elif [ "${{ github.event.schedule }}" = "55 1 * * *" ]; then
             SLOT="morning"
             SKIP_DONE="true"
+            [ "$CUR_H" -gt 3 ] && STALE_CRON="true"
           elif [ "${{ github.event.schedule }}" = "55 6 * * *" ]; then
             SLOT="noon"
             SKIP_DONE="true"
+            { [ "$CUR_H" -lt 6 ] || [ "$CUR_H" -gt 8 ]; } && STALE_CRON="true"
           else
             SLOT="evening"
             SKIP_DONE="true"
+            { [ "$CUR_H" -lt 10 ] || [ "$CUR_H" -gt 12 ]; } && STALE_CRON="true"
           fi
           echo "slot=$SLOT" >> "$GITHUB_OUTPUT"
           echo "skip_done=$SKIP_DONE" >> "$GITHUB_OUTPUT"
-          if [ "$SKIP_DONE" = "true" ] && python3 src/check_slot.py "$SLOT"; then
+          if [ "$STALE_CRON" = "true" ]; then
+            echo "Stale GitHub cron trigger (UTC hour=$CUR_H for schedule '${{ github.event.schedule }}'); skipping so next-day slots aren't stolen."
+            echo "should_skip=true" >> "$GITHUB_OUTPUT"
+          elif [ "$SKIP_DONE" = "true" ] && python3 src/check_slot.py "$SLOT"; then
             echo "Slot ${SLOT} already published today (IST); skipping duplicate scheduled run."
             echo "should_skip=true" >> "$GITHUB_OUTPUT"
           else
