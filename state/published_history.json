@@ -400,6 +400,34 @@
         "status": "failed",
         "error": "Instagram rupload HTTP 400: {\"debug_info\":{\"retriable\":false,\"type\":\"ProcessingFailedError\",\"message\":\"Request processing failed\"}}"
       }
+    },
+    {
+      "slug": "horamavu-s-lake-revival-drifts-into-dirty-waters",
+      "title": "Horamavu Lake Revival Fails",
+      "news_headline": "Horamavu’s Lake revival drifts into dirty waters",
+      "news_source": "Bangalore Mirror",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-09_morning_horamavu-s-lake-revival-drifts-into-",
+      "published_at": "2026-12-09T01:33:03.404019",
+      "director_style": "vector_open_photo_midmap",
+      "map_style": "street",
+      "palette_id": "plum",
+      "cast_preset": "dev_kavya",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/Bangalore_palace_side_view.jpg/1280px-Bangalore_palace_side_view.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Bangalore_%28Baedeker%2C_1914%29.jpg/1280px-Bangalore_%28Baedeker%2C_1914%29.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "failed",
+        "error": "<HttpError 500 when requesting https://youtube.googleapis.com/upload/youtube/v3/videos?part=snippet%2Cstatus&alt=json&uploadType=resumable returned \"Internal error encountered.\". Details: \"[{'domain': 'youtube.CoreErrorDomain', 'reason': 'INTERNAL_ERROR'}]\">"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123428671983880",
+        "media_id": "18052246991828469",
+        "permalink": "https://www.instagram.com/reel/DgtaBlcRDea/",
+        "thumb_offset_ms": 3696,
+        "uploaded_at": "2026-12-09T01:33:03.397749+00:00"
+      }
     }
   ]
 }
