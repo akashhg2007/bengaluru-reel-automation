@@ -417,8 +417,12 @@
         "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Bangalore_%28Baedeker%2C_1914%29.jpg/1280px-Bangalore_%28Baedeker%2C_1914%29.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
       ],
       "youtube": {
-        "status": "failed",
-        "error": "<HttpError 500 when requesting https://youtube.googleapis.com/upload/youtube/v3/videos?part=snippet%2Cstatus&alt=json&uploadType=resumable returned \"Internal error encountered.\". Details: \"[{'domain': 'youtube.CoreErrorDomain', 'reason': 'INTERNAL_ERROR'}]\">"
+        "status": "uploaded",
+        "video_id": "TJ4h0Azj9SA",
+        "url": "https://www.youtube.com/shorts/TJ4h0Azj9SA",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-09T11:54:45.061480+00:00"
       },
       "instagram": {
         "status": "uploaded",
