@@ -560,6 +560,38 @@
         "thumb_offset_ms": 4320,
         "uploaded_at": "2026-12-10T06:33:30.493808+00:00"
       }
+    },
+    {
+      "slug": "dense-fog-affects-53-flights-at-bengaluru-airport",
+      "title": "Dense fog affects 53 flights at Bengaluru airport",
+      "news_headline": "Dense fog affects 53 flights at Bengaluru airport",
+      "news_source": "The Hindu",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-10_evening_dense-fog-affects-53-flights-at-beng",
+      "published_at": "2026-12-10T10:33:37.070169",
+      "director_style": "hero_photo_map_slate",
+      "map_style": "satellite",
+      "palette_id": "indigo",
+      "cast_preset": "arjun_nisha",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/DutyFree-BLR-Airport.jpg/1280px-DutyFree-BLR-Airport.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/Terminal_1_of_Kempegowda_International_Airport.jpg/1280px-Terminal_1_of_Kempegowda_International_Airport.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "TUrO970Ow9c",
+        "url": "https://www.youtube.com/shorts/TUrO970Ow9c",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-10T10:32:58.045380+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123589966983880",
+        "media_id": "17868222813692197",
+        "permalink": "https://www.instagram.com/reel/Dgw8rq4vpxW/",
+        "thumb_offset_ms": 2868,
+        "uploaded_at": "2026-12-10T10:33:37.064112+00:00"
+      }
     }
   ]
 }
