@@ -496,6 +496,38 @@
         "thumb_offset_ms": 3948,
         "uploaded_at": "2026-12-09T12:00:49.161895+00:00"
       }
+    },
+    {
+      "slug": "green-line-metro-services-delayed-for-21-minutes-in-",
+      "title": "Green Line Metro Delayed",
+      "news_headline": "Green line metro services delayed for 21 minutes in Bengaluru due to technical fault",
+      "news_source": "Deccan Herald",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-10_morning_green-line-metro-services-delayed-fo",
+      "published_at": "2026-12-10T01:33:02.785419",
+      "director_style": "closeup_editorial_outro",
+      "map_style": "topo",
+      "palette_id": "emerald",
+      "cast_preset": "ananya_vikram",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/df/Gopura_of_Someshwara_temple_%2816th_century%29_in_Bengaluru.JPG/1280px-Gopura_of_Someshwara_temple_%2816th_century%29_in_Bengaluru.JPG?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/25/Vidhana_Soudha_2012.jpg/1280px-Vidhana_Soudha_2012.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "wwbWTuFzA_I",
+        "url": "https://www.youtube.com/shorts/wwbWTuFzA_I",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-10T01:32:19.489588+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123556234983880",
+        "media_id": "18657392647038563",
+        "permalink": "https://www.instagram.com/reel/Dgv-zy1Oo1A/",
+        "thumb_offset_ms": 3486,
+        "uploaded_at": "2026-12-10T01:33:02.779469+00:00"
+      }
     }
   ]
 }
