@@ -33,9 +33,10 @@ IST = timezone(timedelta(hours=5, minutes=30))
 HISTORY_PATH = STATE_DIR / "published_history.json"
 
 RSS_QUERIES = {
-    "env": "Bengaluru (environment OR lake OR tree OR park OR weather OR rainfall OR AQI OR green OR water OR flood OR solar) when:1d",
-    "eco": "Bengaluru (Namma Metro OR climate OR biodiversity OR EV OR BMTC OR electric bus OR lake OR pollution OR Cubbon OR Lalbagh) when:1d",
-    "civic": "Bengaluru (Namma Metro OR BMRCL OR BBMP OR traffic OR ORR OR flyover OR waterlogging OR metro line OR civic) when:1d",
+    "env": "Bengaluru (environment OR lake OR tree OR park OR weather OR winter OR rain OR AQI OR green OR water OR wildlife OR garbage) when:12h",
+    "eco": "Bengaluru (Namma Metro OR climate OR winter OR EV OR BMTC OR electric bus OR lake OR pollution OR Cubbon OR Lalbagh OR solar) when:12h",
+    "civic": "Bengaluru (Namma Metro OR BMRCL OR BBMP OR traffic OR ORR OR flyover OR waterlogging OR civic OR footpath OR municipal OR road) when:12h",
+    "hot": "(Bengaluru OR Bangalore) (Metro OR BBMP OR traffic OR rain OR weather OR winter OR lake OR water OR park OR road OR bus OR civic OR forest OR environment) when:12h",
 }
 
 DIRECT_CITY_FEEDS = [
@@ -189,11 +190,11 @@ def _is_duplicate_news(title: str, slug: str, history_items: list[dict[str, Any]
     return False
 
 
-def _parse_pub_age_hours(pub_date: str) -> float:
-    """Parse RFC-2822 or ISO-8601 pubDate and return age in hours (>= 0.0), else 999.0."""
+def _parse_pub_info(pub_date: str) -> tuple[float, bool]:
+    """Parse RFC-2822 or ISO-8601 pubDate and return (age_hours, is_published_today_ist)."""
     raw = (pub_date or "").strip()
     if not raw:
-        return 999.0
+        return 999.0, False
     dt: datetime | None = None
     try:
         dt = email.utils.parsedate_to_datetime(raw)
@@ -203,90 +204,109 @@ def _parse_pub_age_hours(pub_date: str) -> float:
         except Exception:
             dt = None
     if dt is None:
-        return 999.0
+        return 999.0, False
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
-    age = (datetime.now(timezone.utc) - dt.astimezone(timezone.utc)).total_seconds() / 3600.0
-    return max(0.0, round(age, 2))
+    now_ist = datetime.now(IST)
+    dt_ist = dt.astimezone(IST)
+    age = (now_ist - dt_ist).total_seconds() / 3600.0
+    return max(0.0, round(age, 2)), (dt_ist.date() == now_ist.date())
 
 
-def _format_freshness_label(age_hours: float) -> str:
+def _parse_pub_age_hours(pub_date: str) -> float:
+    return _parse_pub_info(pub_date)[0]
+
+
+def _format_freshness_label(age_hours: float, is_today_ist: bool = True) -> str:
     if age_hours < 1.5:
-        return "Just broke (~1 hour ago)"
-    if age_hours < 24.0:
-        return f"Published {max(1, int(round(age_hours)))} hours ago (today)"
-    if age_hours < 36.0:
-        return f"Published ~{int(round(age_hours))} hours ago"
+        return "Just broke today (~1 hour ago)"
+    if is_today_ist:
+        return f"Published today ({max(1, int(round(age_hours)))} hours ago)"
+    if age_hours < 16.0:
+        return f"Breaking overnight ({max(1, int(round(age_hours)))} hours ago)"
     return "Recent Bengaluru update"
 
 
-def _is_low_signal_or_offcity(headline: str) -> bool:
+def _is_low_signal_or_offcity(headline: str, source: str = "") -> bool:
     hl = headline.lower()
+    src = source.lower()
+    if any(b in src for b in ("flightradar", "goodreturns", "bankbazaar", "kotal")):
+        return True
     bengaluru_anchors = (
         "bengaluru", "bangalore", "cubbon", "lalbagh", "namma metro", "bmrcl", "bmtc",
-        "bbmp", "bwssb", "whitefield", "hebbal", "silk board", "indiranagar", "koramangala",
-        "jayanagar", "yelahanka", "electronic city", "marathahalli", "bellandur", "varthur",
-        "kempegowda", "vidhana soudha", "orr", "outer ring road", "mg road", "ulsoor",
+        "bbmp", "bncc", "bwssb", "whitefield", "hebbal", "silk board", "indiranagar",
+        "koramangala", "jayanagar", "yelahanka", "electronic city", "marathahalli",
+        "bellandur", "varthur", "kempegowda", "vidhana soudha", "orr", "outer ring road",
+        "mg road", "ulsoor", "jalahalli", "munnekolala",
     )
     offcity = (
         "dakshina kannada", "mangaluru", "udupi", "mysuru", "hubballi", "dharwad",
         "belagavi", "kalaburagi", "shivamogga", "ballari", "tumakuru", "vijayapura",
+        "victoria legislative", "telangana",
     )
     if any(c in hl for c in offcity) and not any(a in hl for a in bengaluru_anchors):
         return True
-    spam_or_blotter = ("horoscope", "astrology", "zodiac", "sponsored", "discount code")
+    spam_or_blotter = (
+        "horoscope", "astrology", "zodiac", "sponsored", "discount code",
+        "live departures", "live arrivals", "passenger reviews", "gold rate",
+        "silver rate", "petrol price", "diesel price", "match highlights",
+        " vs ", "found dead", "dies after", "died after", "killed in", "ganja",
+        "arrested", "remand", "custody", "suicide", "murder", "murdered",
+        "assaults", "molest", "rape", "stolen", "theft", "conman", "family tree",
+        "cheated", "holiday membership", "bjp mla", "allegations against", "eye on rss",
+    )
     return any(s in hl for s in spam_or_blotter)
 
 
 def _score_news_candidate(item: dict[str, Any], slot: str) -> float:
-    """Rank candidates by live freshness, city-wide Bengaluru importance, and concrete specificity."""
+    """Rank candidates heavily toward present-day IST breaking news & multi-outlet hot topics."""
     hl = item["headline"].lower()
     desc = item.get("summary", "").lower()
     age_h = float(item.get("age_hours", 999.0))
+    is_today = bool(item.get("is_today_ist", False))
 
-    # Strict freshness weighting
-    if age_h <= 3.0:
-        score = 54.0
-    elif age_h <= 8.0:
-        score = 42.0
-    elif age_h <= 14.0:
-        score = 30.0
-    elif age_h <= 24.0:
-        score = 18.0
-    elif age_h <= 36.0:
-        score = 6.0
+    # Strict present-day IST priority + steep freshness curve
+    score = 80.0 if is_today else -40.0
+    if age_h <= 2.0:
+        score += 64.0
+    elif age_h <= 4.0:
+        score += 46.0
+    elif age_h <= 7.0:
+        score += 28.0
+    elif age_h <= 12.0:
+        score += 14.0
+    elif age_h <= 20.0:
+        score -= 8.0
     else:
-        score = -45.0
+        score -= 45.0
+
+    # Multi-outlet hotness bonus (stories covered by multiple papers right now)
+    hot_count = int(item.get("hot_count", 1))
+    if hot_count > 1:
+        score += min(40.0, (hot_count - 1) * 20.0)
 
     # Broad civic/environment/metro hooks drive high Reels retention & shares
     viral_topics = (
         "metro", "pink line", "yellow line", "red line", "blue line", "bmrcl", "bmtc",
-        "rain", "waterlog", "flood", "imd", "weather", "traffic", "orr", "flyover",
-        "tunnel", "lake", "cubbon", "lalbagh", "tree", "green", "park", "water",
-        "cauvery", "kaveri", "bwssb", "bbmp", "aqi", "pollution", "ev", "electric bus",
-        "solar", "heritage", "airport", "fine", "ban", "silk board", "hebbal", "whitefield",
+        "rain", "waterlog", "flood", "winter", "chilly", "weather", "traffic", "orr",
+        "flyover", "tunnel", "lake", "cubbon", "lalbagh", "tree", "green", "park",
+        "water", "cauvery", "kaveri", "bwssb", "bbmp", "bncc", "civic", "bond",
+        "aqi", "pollution", "ev", "electric bus", "solar", "wildlife", "garbage",
+        "footpath", "airport", "fine", "ban", "silk board", "hebbal", "whitefield",
     )
     topic_hits = sum(1 for kw in viral_topics if kw in hl)
-    score += min(48.0, topic_hits * 12.0)
+    score += min(40.0, topic_hits * 10.0)
 
     if any(k in hl for k in ("bengaluru", "bangalore")):
-        score += 10.0
+        score += 8.0
     if re.search(r"(\d|rs\.?|rupees|crore|lakh|km|%)", hl):
-        score += 12.0
-    if len(desc) > len(hl) + 25:
         score += 10.0
+    if len(desc) > len(hl) + 25:
+        score += 8.0
 
     slot_pref = {"morning": "env", "noon": "eco", "evening": "civic"}.get(slot, "env")
     if item.get("category") == slot_pref:
         score += 6.0
-
-    narrow_noise = (
-        "arrested", "holiday membership", "cheated", "custody", "posh act", "remand",
-        "suicide", "murder", "murdered", "dies", "died", "killed", "fatal", "crashes",
-        "accident", "robbery", "assault", "rape", "stolen", "theft", "conman",
-    )
-    if any(n in hl for n in narrow_noise):
-        score -= 30.0
     return score
 
 
@@ -322,7 +342,10 @@ def _clean_article_snippet(raw_html: str) -> str:
 def _enrich_article_context(winner: dict[str, Any], candidates: list[dict[str, Any]]) -> dict[str, Any]:
     """Attach free factual article context + sibling outlet coverage for maximum accuracy."""
     enriched = dict(winner)
-    enriched["freshness_label"] = _format_freshness_label(float(winner.get("age_hours", 999.0)))
+    enriched["freshness_label"] = _format_freshness_label(
+        float(winner.get("age_hours", 999.0)),
+        bool(winner.get("is_today_ist", True)),
+    )
     link = winner.get("link", "")
     extra = ""
     if link and "news.google.com" not in link:
@@ -366,14 +389,18 @@ def _enrich_article_context(winner: dict[str, Any], candidates: list[dict[str, A
     return enriched
 
 
-def fetch_bengaluru_news(slot: str = "morning", max_age_hours: float = 36.0) -> list[dict[str, Any]]:
-    """Fetch fresh Bengaluru news items from Google News RSS + local Bengaluru RSS feeds."""
+def fetch_bengaluru_news(
+    slot: str = "morning",
+    max_age_hours: float = 18.0,
+    query_when: str = "12h",
+) -> list[dict[str, Any]]:
+    """Fetch fresh present-day hot Bengaluru news from Google News RSS + local Bengaluru RSS feeds."""
     order_map = {
-        "morning": ["env", "eco", "civic"],
-        "noon": ["eco", "civic", "env"],
-        "evening": ["civic", "env", "eco"],
+        "morning": ["hot", "env", "eco", "civic"],
+        "noon": ["hot", "eco", "civic", "env"],
+        "evening": ["hot", "civic", "env", "eco"],
     }
-    order = order_map.get(slot, ["env", "eco", "civic"])
+    order = order_map.get(slot, ["hot", "env", "eco", "civic"])
     seen_titles: set[str] = set()
     items: list[dict[str, Any]] = []
     headers = {"User-Agent": "Mozilla/5.0"}
@@ -383,17 +410,17 @@ def fetch_bengaluru_news(slot: str = "morning", max_age_hours: float = 36.0) -> 
             root = ET.fromstring(xml_bytes)
         except Exception:
             return
-        for node in root.findall(".//item")[:14]:
+        for node in root.findall(".//item")[:16]:
             raw_title = node.findtext("title", "")
             if from_gnews:
                 headline, source = _clean_headline(raw_title)
             else:
                 headline = html.unescape(re.sub(r"\s+", " ", raw_title or "").strip())
                 source = default_src or "Bengaluru News"
-            if not headline or headline.lower() in seen_titles or _is_low_signal_or_offcity(headline):
+            if not headline or headline.lower() in seen_titles or _is_low_signal_or_offcity(headline, source):
                 continue
             pub_raw = (node.findtext("pubDate") or "").strip()
-            age_h = _parse_pub_age_hours(pub_raw)
+            age_h, is_today = _parse_pub_info(pub_raw)
             if age_h > max_age_hours:
                 continue
             seen_titles.add(headline.lower())
@@ -405,13 +432,15 @@ def fetch_bengaluru_news(slot: str = "morning", max_age_hours: float = 36.0) -> 
                     "summary": _clean_desc(node.findtext("description", "")),
                     "pub_date": pub_raw,
                     "age_hours": age_h,
+                    "is_today_ist": is_today,
                     "link": (node.findtext("link") or "").strip(),
                     "slug": _slugify(headline),
                 }
             )
 
     for cat in order:
-        q = urllib.parse.quote(RSS_QUERIES[cat])
+        raw_q = RSS_QUERIES[cat].replace("when:12h", f"when:{query_when}")
+        q = urllib.parse.quote(raw_q)
         url = f"https://news.google.com/rss/search?q={q}&hl=en-IN&gl=IN&ceid=IN:en"
         try:
             resp = requests.get(url, timeout=14, headers=headers)
@@ -428,20 +457,53 @@ def fetch_bengaluru_news(slot: str = "morning", max_age_hours: float = 36.0) -> 
         except Exception:
             continue
 
+    # Measure multi-outlet hotness (corroborating stories across different sources)
+    toks = [_token_set(it["headline"]) for it in items]
+    for i, it in enumerate(items):
+        srcs = {it["source"]}
+        ti = toks[i]
+        if ti:
+            for j, other in enumerate(items):
+                if i == j or not toks[j]:
+                    continue
+                ov = len(ti & toks[j]) / max(1, min(len(ti), len(toks[j])))
+                if ov >= 0.34:
+                    srcs.add(other["source"])
+        it["hot_count"] = len(srcs)
+
     items.sort(key=lambda it: _score_news_candidate(it, slot=slot), reverse=True)
     return items
 
 
 def pick_fresh_bengaluru_news(slot: str = "morning") -> dict[str, Any]:
-    """Select the freshest, highest-impact unused Bengaluru story against published_history.json."""
+    """Select the freshest present-day hot unused Bengaluru story against published_history.json."""
     history = load_json(HISTORY_PATH, default={"published": []}).get("published", [])
-    candidates = fetch_bengaluru_news(slot=slot, max_age_hours=36.0)
-    if not candidates:
-        candidates = fetch_bengaluru_news(slot=slot, max_age_hours=72.0)
+    candidates = fetch_bengaluru_news(slot=slot, max_age_hours=18.0, query_when="12h")
+    unused = [c for c in candidates if not _is_duplicate_news(c["headline"], c["slug"], history)]
 
-    for item in candidates:
-        if not _is_duplicate_news(item["headline"], item["slug"], history):
-            return _enrich_article_context(item, candidates)
+    # Prefer articles published ON today's IST date first
+    today_unused = [c for c in unused if c.get("is_today_ist")]
+    if today_unused:
+        winner = _enrich_article_context(today_unused[0], candidates)
+        print(
+            f"[NewsPicker] TODAY-IST hit: age={winner['age_hours']}h hot={winner.get('hot_count', 1)} | {winner['source']}: {winner['headline']}",
+            flush=True,
+        )
+        return winner
+
+    # Rare ultra-quiet early morning fallback: widen only if zero today-IST items exist
+    if not unused:
+        candidates = fetch_bengaluru_news(slot=slot, max_age_hours=24.0, query_when="1d")
+        unused = [c for c in candidates if not _is_duplicate_news(c["headline"], c["slug"], history)]
+
+    if unused:
+        winner = _enrich_article_context(unused[0], candidates)
+        print(
+            f"[NewsPicker] Overnight fresh fallback: today={winner.get('is_today_ist')} age={winner['age_hours']}h | {winner['source']}: {winner['headline']}",
+            flush=True,
+        )
+        return winner
+
     if candidates:
         fallback = dict(candidates[0])
         fallback["slug"] = f"{fallback['slug'][:38]}-{datetime.now(IST).strftime('%m%d')}-{slot}"
