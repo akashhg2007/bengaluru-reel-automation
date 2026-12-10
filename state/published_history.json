@@ -528,6 +528,38 @@
         "thumb_offset_ms": 3486,
         "uploaded_at": "2026-12-10T01:33:02.779469+00:00"
       }
+    },
+    {
+      "slug": "bengaluru-chennai-brace-for-water-crisis-as-reservoi",
+      "title": "Bengaluru Chennai Water Crisis",
+      "news_headline": "Bengaluru, Chennai brace for water crisis as reservoir levels fall ahead of summer - CNBC TV18",
+      "news_source": "LinkedIn",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-10_noon_bengaluru-chennai-brace-for-water-cr",
+      "published_at": "2026-12-10T06:33:30.498733",
+      "director_style": "vector_open_photo_midmap",
+      "map_style": "street",
+      "palette_id": "terracotta",
+      "cast_preset": "karthik_divya",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/Bellandur_lake.jpg/960px-Bellandur_lake.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/Sankey_Tank.jpg/1280px-Sankey_Tank.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "CEBq_EAIruA",
+        "url": "https://www.youtube.com/shorts/CEBq_EAIruA",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-10T06:32:47.756144+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123576919983880",
+        "media_id": "18394561291225894",
+        "permalink": "https://www.instagram.com/reel/DgwhMswTTzT/",
+        "thumb_offset_ms": 4320,
+        "uploaded_at": "2026-12-10T06:33:30.493808+00:00"
+      }
     }
   ]
 }
