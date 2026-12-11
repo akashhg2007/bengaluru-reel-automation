@@ -656,6 +656,34 @@
         "thumb_offset_ms": 4356,
         "uploaded_at": "2026-12-11T06:33:39.482637+00:00"
       }
+    },
+    {
+      "slug": "bengaluru-apartment-association-stops-garbage-collec",
+      "title": "Apartment Association Garbage Ban Ruled Illegal by Consumer Commission in Bengaluru",
+      "news_headline": "Bengaluru apartment association stops garbage collection over unpaid Capex charges despite resident clearing maintenance dues; consumer commission says waste disposal is an essential service, not a luxury, orders resumption and Rs 5,000 compensation",
+      "news_source": "Times of India",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-11_evening_bengaluru-apartment-association-stop",
+      "published_at": "2026-12-11T10:37:00.103415",
+      "director_style": "vector_open_photo_midmap",
+      "map_style": "street",
+      "palette_id": "navy",
+      "cast_preset": "rohan_meera",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/Indian_Institute_of_Management_Bangalore%2C_Entrance.jpg/1280px-Indian_Institute_of_Management_Bangalore%2C_Entrance.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c6/Stage-1-cubbon_park-bangalore-India.jpg/1280px-Stage-1-cubbon_park-bangalore-India.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "sAorXQSqwQ4",
+        "url": "https://www.youtube.com/shorts/sAorXQSqwQ4",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-11T10:33:04.059208+00:00"
+      },
+      "instagram": {
+        "status": "failed",
+        "error": "Instagram rupload HTTP 400: {\"debug_info\":{\"retriable\":false,\"type\":\"ProcessingFailedError\",\"message\":\"Request processing failed\"}}"
+      }
     }
   ]
 }
