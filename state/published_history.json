@@ -684,6 +684,38 @@
         "status": "failed",
         "error": "Instagram rupload HTTP 400: {\"debug_info\":{\"retriable\":false,\"type\":\"ProcessingFailedError\",\"message\":\"Request processing failed\"}}"
       }
+    },
+    {
+      "slug": "bengaluru-s-903-acre-electronics-city-looks-to-take-",
+      "title": "Electronics City Pod Taxis",
+      "news_headline": "Bengaluru's 903-acre Electronics City looks to take traffic off the roads with driverless pod taxis, elevated travel corridors and dedicated cycling and walking tracks; here's what to know",
+      "news_source": "The Times of India",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-11_evening_bengaluru-s-903-acre-electronics-cit",
+      "published_at": "2026-12-11T10:41:38.642033",
+      "director_style": "hero_photo_map_slate",
+      "map_style": "satellite",
+      "palette_id": "emerald",
+      "cast_preset": "ananya_vikram",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/78/Lalbagh_Glasshouse_night_panorama.jpg/1280px-Lalbagh_Glasshouse_night_panorama.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5d/Lalbagh_view.jpg/1280px-Lalbagh_view.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "QV62kDZxtjc",
+        "url": "https://www.youtube.com/shorts/QV62kDZxtjc",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-11T10:40:57.697708+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123696175983880",
+        "media_id": "18120914456038967",
+        "permalink": "https://www.instagram.com/reel/DgziZFqNP13/",
+        "thumb_offset_ms": 3270,
+        "uploaded_at": "2026-12-11T10:41:38.636072+00:00"
+      }
     }
   ]
 }
