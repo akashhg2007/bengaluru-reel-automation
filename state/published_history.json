@@ -592,6 +592,38 @@
         "thumb_offset_ms": 2868,
         "uploaded_at": "2026-12-10T10:33:37.064112+00:00"
       }
+    },
+    {
+      "slug": "civic-crackdown-needs-staying-power-say-whitefield-r",
+      "title": "Whitefield Civic Crackdown",
+      "news_headline": "Civic crackdown needs staying power, say Whitefield residents",
+      "news_source": "Bangalore Mirror",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-11_morning_civic-crackdown-needs-staying-power-",
+      "published_at": "2026-12-11T01:35:25.505231",
+      "director_style": "left_host_topo_reveal",
+      "map_style": "corridor",
+      "palette_id": "plum",
+      "cast_preset": "dev_kavya",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Infosys_%284911287704%29.jpg/1280px-Infosys_%284911287704%29.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a4/IISC_Bangalore_01.jpg/1280px-IISC_Bangalore_01.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "tvh1FRjZioY",
+        "url": "https://www.youtube.com/shorts/tvh1FRjZioY",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-11T01:32:58.738749+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123661741983880",
+        "media_id": "18119374709177963",
+        "permalink": "https://www.instagram.com/reel/Dgyj4ZSOLNc/",
+        "thumb_offset_ms": 5322,
+        "uploaded_at": "2026-12-11T01:35:25.497945+00:00"
+      }
     }
   ]
 }
