@@ -716,6 +716,38 @@
         "thumb_offset_ms": 3270,
         "uploaded_at": "2026-12-11T10:41:38.636072+00:00"
       }
+    },
+    {
+      "slug": "bengaluru-s-rs-7-3k-cr-water-project-marred-by-plann",
+      "title": "7,300 Crore Water Project Flaw",
+      "news_headline": "Bengaluru’s Rs 7.3k-cr water project marred by planning, execution failures, says CAG report; audit finds",
+      "news_source": "The Times of India",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-12_morning_bengaluru-s-rs-7-3k-cr-water-project",
+      "published_at": "2026-12-12T01:34:09.983258",
+      "director_style": "left_host_topo_reveal",
+      "map_style": "corridor",
+      "palette_id": "terracotta",
+      "cast_preset": "karthik_divya",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5d/Ulsoor_lake_Bangalore_India.jpg/1280px-Ulsoor_lake_Bangalore_India.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/07/Ulsoor_lake.jpg/1280px-Ulsoor_lake.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "8YV-9eDJOZU",
+        "url": "https://www.youtube.com/shorts/8YV-9eDJOZU",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-12T01:32:12.403863+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123765598983880",
+        "media_id": "17920144602520547",
+        "permalink": "https://www.instagram.com/reel/Dg1IiFYBX_g/",
+        "thumb_offset_ms": 4314,
+        "uploaded_at": "2026-12-12T01:34:09.976805+00:00"
+      }
     }
   ]
 }
