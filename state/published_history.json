@@ -780,6 +780,38 @@
         "thumb_offset_ms": 4608,
         "uploaded_at": "2026-12-12T06:34:11.461951+00:00"
       }
+    },
+    {
+      "slug": "bengaluru-metro-records-106-cr-revenue-in-november-r",
+      "title": "Namma Metro November Revenue Surge",
+      "news_headline": "Bengaluru Metro Records ₹106 Cr Revenue in November, Reports Over 2.2 Crore Passenger Journeys",
+      "news_source": "Metro Rail News",
+      "episode_dir": "/home/runner/work/bengaluru-reel-automation/bengaluru-reel-automation/output/2026-12-12_evening_bengaluru-metro-records-106-cr-reven",
+      "published_at": "2026-12-12T10:33:30.895881",
+      "director_style": "vector_open_photo_midmap",
+      "map_style": "street",
+      "palette_id": "plum",
+      "cast_preset": "dev_kavya",
+      "media_urls": [
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/30/Domes%2C_Vidhana_Soudha_%2802%29.jpg/1280px-Domes%2C_Vidhana_Soudha_%2802%29.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Vidhana_Soudha_%28Bengaluru%29_-_View_of_the_central_dome_and_front_portico_with_the_motto_inscription.jpg/1280px-Vidhana_Soudha_%28Bengaluru%29_-_View_of_the_central_dome_and_front_portico_with_the_motto_inscription.jpg?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail"
+      ],
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "dwYuH_p-Fnw",
+        "url": "https://www.youtube.com/shorts/dwYuH_p-Fnw",
+        "requested_privacy": "public",
+        "actual_privacy": "public",
+        "uploaded_at": "2026-12-12T10:32:51.328598+00:00"
+      },
+      "instagram": {
+        "status": "uploaded",
+        "container_id": "18123810289983880",
+        "media_id": "17900849754418446",
+        "permalink": "https://www.instagram.com/reel/Dg2GQieSMtu/",
+        "thumb_offset_ms": 3810,
+        "uploaded_at": "2026-12-12T10:33:30.891578+00:00"
+      }
     }
   ]
 }
